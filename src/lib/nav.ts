@@ -64,6 +64,11 @@ export function appNavGroups({
   // Citas va después de Contactos: es el paso siguiente de un trato, no una
   // sección aparte.
   if (agenda) trabajo.push({ href: "/bookings", label: "Citas", icon: CalendarDays });
+  // Fork ROCA: Agendamiento (Google Calendar + técnicos) y Recordatorios de servicio.
+  trabajo.push(
+    { href: "/schedule", label: "Agendamiento", icon: CalendarClock },
+    { href: "/reminders", label: "Recordatorios", icon: BellRing }
+  );
 
   const agente: NavItem[] = [];
   // Un miembro del equipo no puede hacer ninguno de los pasos de la guía.

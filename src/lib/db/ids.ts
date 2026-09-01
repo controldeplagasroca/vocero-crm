@@ -54,6 +54,8 @@ const prefixes = {
   iaVuelta: "iav",
   // 081 — la app de Meta de «Conectar con Meta», guardada en Ajustes
   metaApp: "mapp",
+  // recordatorios de servicio (fork ROCA)
+  reminderLog: "rem",
 } as const;
 
 export type IdKind = keyof typeof prefixes;
