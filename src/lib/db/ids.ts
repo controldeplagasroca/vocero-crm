@@ -56,6 +56,7 @@ const prefixes = {
   metaApp: "mapp",
   // recordatorios de servicio (fork ROCA)
   reminderLog: "rem",
+  technician: "tech",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

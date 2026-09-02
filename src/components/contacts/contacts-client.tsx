@@ -7,6 +7,7 @@ import {
   Archive,
   ArchiveRestore,
   BotOff,
+  MapPin,
   MessageSquareText,
   Search,
   Send,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import type { ContactDto } from "@/lib/types";
 import { formatPhone } from "@/lib/utils";
+import { DIRECCION_FICHA_KEY } from "@/lib/ficha";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -211,6 +213,13 @@ export function ContactsClient() {
                     {formatPhone(c.phone)}
                     {c.notes ? ` · ${c.notes.slice(0, 60)}` : ""}
                   </p>
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    {typeof c.ficha?.[DIRECCION_FICHA_KEY] === "string" &&
+                    c.ficha[DIRECCION_FICHA_KEY]
+                      ? String(c.ficha[DIRECCION_FICHA_KEY])
+                      : "Sin dirección"}
+                  </p>
                 </div>
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   <Button
@@ -327,11 +336,20 @@ function EditDialog({
 }: {
   contact: ContactDto;
   onClose: () => void;
-  onSave: (patch: { name: string; notes: string; aiPaused?: boolean }) => Promise<void>;
+  onSave: (patch: {
+    name: string;
+    notes: string;
+    aiPaused?: boolean;
+    ficha?: Record<string, string | null>;
+  }) => Promise<void>;
 }) {
   const [name, setName] = useState(contact.name);
   const [notes, setNotes] = useState(contact.notes ?? "");
   const [aiPaused, setAiPaused] = useState(contact.aiPaused ?? false);
+  const direccionActual = contact.ficha?.[DIRECCION_FICHA_KEY];
+  const [address, setAddress] = useState(
+    typeof direccionActual === "string" ? direccionActual : ""
+  );
 
   return (
     <div
@@ -352,6 +370,17 @@ function EditDialog({
               id="edit-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="edit-address">
+              Dirección
+            </label>
+            <Input
+              id="edit-address"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Se completa sola si agenda una cita con dirección"
             />
           </div>
           <div className="space-y-1.5">
@@ -394,6 +423,7 @@ function EditDialog({
                 // Solo si cambió: mandarlo siempre reescribiría el interruptor
                 // de la Bandeja cada vez que alguien corrige un nombre.
                 ...(aiPaused !== (contact.aiPaused ?? false) ? { aiPaused } : {}),
+                ficha: { [DIRECCION_FICHA_KEY]: address.trim() || null },
               })
             }
           >
