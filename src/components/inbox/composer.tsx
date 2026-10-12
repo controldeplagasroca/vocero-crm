@@ -30,6 +30,7 @@ import {
 } from "./helpers";
 import { QuoteBlock } from "./quote-block";
 import { TemplateSender } from "./template-sender";
+import { resolverCitaEnNea, useCitasPendientes } from "./use-citas-pendientes";
 import { validarImagenAdjunta } from "@/lib/imagen-adjunta";
 import { EmojiPicker } from "./emoji-picker";
 import { insertAtSelection } from "@/lib/emojis";
@@ -81,6 +82,10 @@ export function Composer({
   const [templates, setTemplates] = useState<TemplateDto[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
+  // Interruptor «Confirmar cita al enviar»: tercera vía de confirmación. Nea escribe el
+  // texto de confirmación; si tú escribes el tuyo, se envía ese y la cita igual se confirma.
+  const { citas, recargar: recargarCitas } = useCitasPendientes(conversation.id);
+  const [confirmarId, setConfirmarId] = useState<number | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   // 042 — `sending` tarda un render en verse; esto corta el doble envío ya.
@@ -389,8 +394,41 @@ export function Composer({
     }
   }
 
+  async function confirmarCita(id: number) {
+    if (sending) return;
+    setSending(true);
+    setError(null);
+    const propio = text.trim();
+    const r = await resolverCitaEnNea(id, "aprobar", { devolverTexto: true });
+    if (r.error) {
+      setSending(false);
+      setError(r.error);
+      void recargarCitas();
+      return;
+    }
+    // Lo que sale al cliente: tu mensaje si lo escribiste; si no, el de Nea. Nunca los dos.
+    const mensaje = propio || r.textoCliente || "";
+    setText("");
+    if (taRef.current) taRef.current.style.height = "auto";
+    setConfirmarId(null);
+    if (mensaje) {
+      const err = await onSend(mensaje, null);
+      if (err) {
+        setError(`La cita quedó confirmada, pero el mensaje no salió: ${err}`);
+        setText(mensaje);
+      }
+    }
+    setSending(false);
+    void recargarCitas();
+    onSent();
+  }
+
   async function submit() {
     setError(null);
+    if (confirmarId !== null && !file) {
+      await confirmarCita(confirmarId);
+      return;
+    }
 
     if (file) {
       // El adjunto sí espera: sube el archivo y no tiene sentido encolar otro
@@ -644,7 +682,8 @@ export function Composer({
   const opcionesRapidas = token ? filtrarRespuestas(respuestas ?? [], token.consulta).slice(0, 50) : [];
   const menuRapido = token !== null && respuestas !== null && cerradoEn !== token.inicio;
 
-  const canSubmit = file !== null || text.trim().length > 0;
+  const primera = citas[0];
+  const canSubmit = file !== null || text.trim().length > 0 || confirmarId !== null;
   // 044 — Con la caja vacía el botón graba, como en WhatsApp.
   const puedeGrabar = conversation.composer.media && !file && !text.trim();
 
@@ -787,9 +826,33 @@ export function Composer({
             <Paperclip className="h-[18px] w-[18px]" strokeWidth={1.7} />
           </button>
         )}
+        {primera && !file && (
+          <label className="mb-2 flex cursor-pointer items-start gap-2 rounded-md border border-warning-soft bg-warning-tint px-2.5 py-2 text-xs text-warning-text">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={confirmarId === primera.id}
+              onChange={(e) => setConfirmarId(e.target.checked ? primera.id : null)}
+            />
+            <span>
+              <span className="font-medium">
+                Cita #{primera.id} por confirmar · {primera.fecha}
+              </span>
+              <br />
+              Confirmar la cita al enviar
+              {text.trim() ? " (se envía tu mensaje)" : " (Nea escribe el mensaje de confirmación)"}
+            </span>
+          </label>
+        )}
         <textarea
           ref={taRef}
-          placeholder={file ? "Pie del adjunto (opcional)…" : "Escribe una respuesta…"}
+          placeholder={
+            file
+              ? "Pie del adjunto (opcional)…"
+              : confirmarId !== null
+                ? "Deja vacío para enviar la confirmación de Nea, o escribe la tuya…"
+                : "Escribe una respuesta…"
+          }
           value={text}
           rows={1}
           onPaste={(e) => {

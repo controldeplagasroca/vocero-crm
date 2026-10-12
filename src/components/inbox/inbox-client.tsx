@@ -715,6 +715,12 @@ export function InboxClient({
               refreshKey={detailRev}
               onPatchConversation={patchConversation}
               onDeleteConversation={canDelete ? deleteConversation : undefined}
+              onSendToClient={(t) => sendText(t, null)}
+              onCitaChanged={() => {
+                if (selectedIdRef.current)
+                  void refetchMessages(selectedIdRef.current);
+                void refetchConversations();
+              }}
               onClose={() => togglePanel(false)}
             />
           </div>

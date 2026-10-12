@@ -4,6 +4,7 @@ import { HANDOFF_LABELS } from "@/lib/eventos-hilo";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  CalendarPlus,
   Cable,
   Check,
   ChevronRight,
@@ -32,6 +33,10 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
+import { NewAppointmentDialog } from "@/components/schedule/new-appointment-dialog";
+import { prefillDesdeFicha } from "@/lib/cita-prefill";
+import { CitasPorAprobar } from "./citas-por-aprobar";
+import { useCitasPendientes } from "./use-citas-pendientes";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 
 type DuracionPausa = "1h" | "manana" | "indefinida";
@@ -58,6 +63,8 @@ export function ContactPanel({
   refreshKey = 0,
   onPatchConversation,
   onDeleteConversation,
+  onSendToClient,
+  onCitaChanged,
   onClose,
 }: {
   conversation: ConversationDto;
@@ -71,8 +78,14 @@ export function ContactPanel({
   }) => Promise<void>;
   /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
   onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
+  /** Envía un mensaje al cliente como persona (confirmaciones de cita). */
+  onSendToClient: (text: string) => Promise<string | null>;
+  onCitaChanged: () => void;
   onClose: () => void;
 }) {
+  const { citas, recargar: recargarCitas } = useCitasPendientes(conversation.id, refreshKey);
+  const [agendando, setAgendando] = useState(false);
+  const [citaCreada, setCitaCreada] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // 076 — Al apagar la IA se pregunta por cuánto tiempo.
   const [eligiendoPausa, setEligiendoPausa] = useState(false);
@@ -234,6 +247,24 @@ export function ContactPanel({
             </div>
           </div>
 
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-3 w-full"
+            onClick={() => {
+              setCitaCreada(false);
+              setAgendando(true);
+            }}
+          >
+            <CalendarPlus className="mr-1.5 h-4 w-4" strokeWidth={1.7} />
+            Agendar cita
+          </Button>
+          {citaCreada && (
+            <p className="mt-1.5 text-center text-[11px] text-brand-text">
+              Cita agendada ✓ — ya está en la Agenda
+            </p>
+          )}
+
           {conversation.handoffAt && (
             <div className="mt-3 rounded-md border border-warning-soft bg-warning-tint p-3">
               <p className="flex items-center gap-1.5 text-[13px] font-medium text-warning-text">
@@ -383,6 +414,16 @@ export function ContactPanel({
           )}
         </section>
 
+        {/* Citas que Nea dejó por aprobar: confirmar, proponer otra hora o rechazar */}
+        <CitasPorAprobar
+          citas={citas}
+          onSendToClient={onSendToClient}
+          onChanged={() => {
+            void recargarCitas();
+            onCitaChanged();
+          }}
+        />
+
         {/* Stepper de etapa */}
         {stages.length > 0 && leadId && (
           <section className="border-b p-4">
@@ -475,6 +516,17 @@ export function ContactPanel({
           contactName={conversation.contact.name}
           onCancel={() => setConfirmingDelete(false)}
           onConfirm={onDeleteConversation}
+        />
+      )}
+      {agendando && (
+        <NewAppointmentDialog
+          prefill={prefillDesdeFicha(conversation.contact, ficha)}
+          onClose={() => setAgendando(false)}
+          onCreated={() => {
+            setAgendando(false);
+            setCitaCreada(true);
+            void refreshLive();
+          }}
         />
       )}
     </div>
