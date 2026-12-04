@@ -108,8 +108,13 @@ export function EventDetailDialog({
 
         <div>
           <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-text-3">
-            Técnico(s) asignado(s)
+            {selected.length > 0 ? "Técnico(s) asignado(s)" : "Sin técnico asignado"}
           </p>
+          {selected.length === 0 && (
+            <p className="mb-1.5 text-xs text-warning-text">
+              Toque un nombre para asignarlo y luego «Guardar asignación».
+            </p>
+          )}
           <TechnicianPicker
             selectedIds={selected}
             onChange={(ids) => {
