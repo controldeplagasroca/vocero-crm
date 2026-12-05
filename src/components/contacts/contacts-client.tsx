@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Archive,
   ArchiveRestore,
+  Gift,
   MapPin,
   MessageSquareText,
   Search,
@@ -25,6 +26,7 @@ import { priorityRank } from "@/server/leads/priority";
 import { PriorityBadge } from "@/components/pipeline/priority-picker";
 import { NewContactDialog } from "./new-contact-dialog";
 import { StartConversation } from "./start-conversation";
+import { SendPromotionDialog } from "./send-promotion-dialog";
 
 export function ContactsClient() {
   const router = useRouter();
@@ -36,6 +38,8 @@ export function ContactsClient() {
   const [editing, setEditing] = useState<ContactDto | null>(null);
   const [creando, setCreando] = useState(false);
   const [escribiendo, setEscribiendo] = useState<ContactDto | null>(null);
+  const [promocionando, setPromocionando] = useState(false);
+  const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Mismo rescate que en la Bandeja: lo tecleado antes de que hidrate el JS
@@ -77,6 +81,25 @@ export function ContactsClient() {
     return () => clearTimeout(t);
   }, [refetch]);
 
+  function alternar(id: string) {
+    setSeleccion((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  const idsVisibles = contacts.filter((c) => !c.archivedAt && c.phone).map((c) => c.id);
+  const todosMarcados = idsVisibles.length > 0 && idsVisibles.every((id) => seleccion.has(id));
+  function alternarTodos() {
+    setSeleccion((prev) => {
+      const next = new Set(prev);
+      if (todosMarcados) idsVisibles.forEach((id) => next.delete(id));
+      else idsVisibles.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
   async function patch(id: string, body: Record<string, unknown>) {
     await fetch(`/api/contacts/${id}`, {
       method: "PATCH",
@@ -95,6 +118,28 @@ export function ContactsClient() {
             <UserPlus className="mr-1.5 h-4 w-4" strokeWidth={1.8} />
             Nuevo contacto
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={seleccion.size === 0}
+            title={seleccion.size === 0 ? "Marca primero a los contactos de la lista" : undefined}
+            onClick={() => setPromocionando(true)}
+          >
+            <Gift className="mr-1.5 h-4 w-4" strokeWidth={1.8} />
+            Enviar promoción{seleccion.size > 0 ? ` (${seleccion.size})` : ""}
+          </Button>
+          {idsVisibles.length > 0 && (
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={todosMarcados}
+                onChange={alternarTodos}
+                aria-label="Seleccionar todos los contactos de la lista"
+                className="accent-primary"
+              />
+              Todos
+            </label>
+          )}
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -165,6 +210,14 @@ export function ContactsClient() {
                 key={c.id}
                 className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card px-3 py-3 sm:flex-nowrap sm:gap-x-4 sm:px-4"
               >
+                <input
+                  type="checkbox"
+                  checked={seleccion.has(c.id)}
+                  disabled={!!c.archivedAt || !c.phone}
+                  onChange={() => alternar(c.id)}
+                  aria-label={`Seleccionar a ${c.name}`}
+                  className="accent-primary"
+                />
                 <ContactAvatar name={c.name} seed={c.id} />
                 {/* El 60% mínimo es lo que empuja los botones a su propio
                     renglón en el teléfono en vez de exprimir el nombre. */}
@@ -283,6 +336,14 @@ export function ContactsClient() {
             />
           </div>
         </div>
+      )}
+
+      {promocionando && (
+        <SendPromotionDialog
+          contactIds={[...seleccion]}
+          onClose={() => setPromocionando(false)}
+          onSent={() => setSeleccion(new Set())}
+        />
       )}
 
       {creando && (
