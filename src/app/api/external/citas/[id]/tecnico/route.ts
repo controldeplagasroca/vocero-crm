@@ -16,6 +16,10 @@ const bodySchema = z.object({
   telefono: z.string().trim().max(40).optional(),
   /** Nombre del técnico en OPS; se usa si no hay teléfono o no coincide. Vacío = quitar. */
   nombre: z.string().trim().max(120).nullable().optional(),
+  /** Datos que Nea le dice al técnico; si no vienen, se conserva lo que haya. */
+  cobro: z.string().trim().max(60).optional(),
+  direccion: z.string().trim().max(300).optional(),
+  cliente: z.string().trim().max(120).optional(),
 });
 
 /**
@@ -36,7 +40,7 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   const body = await parseBody(req, bodySchema);
   if (!body.ok) return body.response;
-  const { telefono, nombre } = body.data;
+  const { telefono, nombre, cobro, direccion, cliente } = body.data;
 
   // Sin teléfono ni nombre = quitar al técnico.
   if (!telefono && !nombre) {
@@ -71,7 +75,7 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
           tecnicos.map((t) => t.id)
         )
       : null,
-  });
+  }, { charge: cobro, address: direccion, clientName: cliente });
   return Response.json({
     ok: true,
     asignado: true,

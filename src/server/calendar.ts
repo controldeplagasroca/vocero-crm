@@ -25,6 +25,10 @@ export type CalendarEvent = {
   contactId: string | null;
   /** Técnicos asignados (ids de la tabla `technician`), 0 o más. */
   technicianIds: string[];
+  /** Cobro al cliente tal como se le dirá al técnico, p. ej. «$1,200 MXN + IVA». */
+  charge: string | null;
+  /** Nombre del cliente cuando lo manda ROCA OPS (cita sin contacto ligado). */
+  clientName?: string | null;
 };
 
 class CalendarNotConfiguredError extends Error {
@@ -68,14 +72,18 @@ const SOURCE_VALUE = "vocero-crm";
 const TECHNICIAN_IDS_KEY = "technicianIds";
 const CONTACT_ID_KEY = "contactId";
 const ADDRESS_KEY = "address";
+const CHARGE_KEY = "charge";
+const CLIENT_KEY = "clientName";
 
 function readPrivateProps(
   ev: import("googleapis").calendar_v3.Schema$Event
-): { address: string | null; contactId: string | null; technicianIds: string[] } {
+): Pick<CalendarEvent, "address" | "contactId" | "technicianIds" | "charge" | "clientName"> {
   const props = ev.extendedProperties?.private ?? {};
   const rawTechnicianIds = props[TECHNICIAN_IDS_KEY];
   return {
     address: props[ADDRESS_KEY] ?? null,
+    charge: props[CHARGE_KEY] ?? null,
+    clientName: props[CLIENT_KEY] ?? null,
     contactId: props[CONTACT_ID_KEY] ?? null,
     technicianIds: rawTechnicianIds ? rawTechnicianIds.split(",").filter(Boolean) : [],
   };
@@ -117,11 +125,13 @@ export async function createEvent(input: {
   address?: string;
   contactId?: string;
   technicianIds?: string[];
+  charge?: string;
 }): Promise<CalendarEvent> {
   const calendar = getClient();
   const privateProps: Record<string, string> = { [SOURCE_KEY]: SOURCE_VALUE };
   if (input.address) privateProps[ADDRESS_KEY] = input.address;
   if (input.contactId) privateProps[CONTACT_ID_KEY] = input.contactId;
+  if (input.charge) privateProps[CHARGE_KEY] = input.charge;
   if (input.technicianIds?.length) {
     privateProps[TECHNICIAN_IDS_KEY] = input.technicianIds.join(",");
   }
@@ -144,6 +154,7 @@ export async function createEvent(input: {
     end: ev.end!.dateTime!,
     createdByNea: false,
     address: input.address ?? null,
+    charge: input.charge ?? null,
     contactId: input.contactId ?? null,
     technicianIds: input.technicianIds ?? [],
   };
@@ -193,7 +204,9 @@ export async function rescheduleEvent(
  */
 export async function assignTechnicians(
   id: string,
-  technicianIds: string[]
+  technicianIds: string[],
+  /** `undefined` conserva el cobro; cadena vacía lo borra. */
+  charge?: string
 ): Promise<CalendarEvent> {
   const calendar = getClient();
   const current = await calendar.events.get({ calendarId: calendarId(), eventId: id });
@@ -203,6 +216,8 @@ export async function assignTechnicians(
   } else {
     delete privateProps[TECHNICIAN_IDS_KEY];
   }
+  // En un patch, Google solo borra una propiedad si llega vacía.
+  if (charge !== undefined) privateProps[CHARGE_KEY] = charge;
   const res = await calendar.events.patch({
     calendarId: calendarId(),
     eventId: id,
@@ -228,7 +243,8 @@ export async function assignTechnicians(
  */
 export async function etiquetarTecnico(
   id: string,
-  tecnico: { technicianId: string | null; name: string; colorId: string | null } | null
+  tecnico: { technicianId: string | null; name: string; colorId: string | null } | null,
+  datos: { charge?: string; address?: string; clientName?: string } = {}
 ): Promise<void> {
   const calendar = getClient();
   const current = await calendar.events.get({ calendarId: calendarId(), eventId: id });
@@ -238,6 +254,9 @@ export async function etiquetarTecnico(
   } else {
     delete privateProps[TECHNICIAN_IDS_KEY];
   }
+  if (datos.charge) privateProps[CHARGE_KEY] = datos.charge;
+  if (datos.address) privateProps[ADDRESS_KEY] = datos.address;
+  if (datos.clientName) privateProps[CLIENT_KEY] = datos.clientName;
   await calendar.events.patch({
     calendarId: calendarId(),
     eventId: id,

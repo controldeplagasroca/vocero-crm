@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const patchSchema = z.object({
   technicianIds: z.array(z.string().min(1)).max(10),
+  charge: z.string().trim().max(60).optional(),
 });
 
 /** Designar (o quitar) técnico(s) de una cita, sin tocar su horario. */
@@ -23,7 +24,7 @@ export const PATCH = withAuth(
     if (!body.ok) return body.response;
 
     const { id } = await ctx.params;
-    const event = await assignTechnicians(id, body.data.technicianIds);
+    const event = await assignTechnicians(id, body.data.technicianIds, body.data.charge);
     return Response.json({ event });
   }
 );
