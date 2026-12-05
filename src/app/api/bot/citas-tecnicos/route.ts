@@ -4,10 +4,14 @@ import { scoped } from "@/lib/db/tenant";
 import { isCalendarConfigured } from "@/lib/env";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { listUpcomingEvents } from "@/server/calendar";
+import { sincronizarCalendariosDeTecnicos } from "@/server/technician-calendars";
 
 export const dynamic = "force-dynamic";
 
 const DIAS = 14;
+/** Los calendarios de los técnicos se copian con más anticipación. */
+const DIAS_CALENDARIO = 60;
+const DIA_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Citas próximas con técnico asignado, para que Nea le mande la confirmación y
@@ -26,7 +30,7 @@ export async function GET(req: Request) {
   const now = new Date();
   const events = await listUpcomingEvents({
     timeMin: now,
-    timeMax: new Date(now.getTime() + DIAS * 24 * 60 * 60 * 1000),
+    timeMax: new Date(now.getTime() + DIAS_CALENDARIO * DIA_MS),
   });
   const db = getDb();
   const tecnicos = await db
@@ -39,8 +43,19 @@ export async function GET(req: Request) {
     .where(scoped(schema.contact.organizationId, organizationId));
   const nombreDe = new Map(contactos.map((c) => [c.id, c.name]));
 
+  // Nea pide esta ruta cada 2 minutos: de paso se ponen al día los calendarios
+  // de los técnicos, sin hacerla esperar.
+  void sincronizarCalendariosDeTecnicos(
+    organizationId,
+    events,
+    nombreDe,
+    now,
+    new Date(now.getTime() + DIAS_CALENDARIO * DIA_MS)
+  ).catch((err) => console.error("[calendarios]", (err as Error).message));
+
+  const limite = now.getTime() + DIAS * DIA_MS;
   const citas = events
-    .filter((ev) => new Date(ev.start) > now)
+    .filter((ev) => new Date(ev.start) > now && new Date(ev.start).getTime() < limite)
     .map((ev) => ({
       id: ev.id,
       start: ev.start,
