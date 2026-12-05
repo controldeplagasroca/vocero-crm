@@ -614,6 +614,9 @@ export const technician = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     phone: text("phone"),
+    /** Correo (cuenta de Google) con el que se comparte su calendario. */
+    email: text("email"),
+    calendarId: text("calendar_id"),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
