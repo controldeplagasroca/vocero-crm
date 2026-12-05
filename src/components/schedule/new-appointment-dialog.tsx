@@ -107,6 +107,7 @@ export function NewAppointmentDialog({
   const [durationMin, setDurationMin] = useState(prefill?.durationMin ?? 60);
   const [contactId, setContactId] = useState<string | null>(prefill?.contact?.id ?? null);
   const [technicianIds, setTechnicianIds] = useState<string[]>([]);
+  const [charge, setCharge] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,6 +126,7 @@ export function NewAppointmentDialog({
         end: end.toISOString(),
         address: address.trim() || undefined,
         contactId: contactId ?? undefined,
+        charge: charge.trim() || undefined,
         technicianIds: technicianIds.length > 0 ? technicianIds : undefined,
       }),
     }).catch(() => null);
@@ -229,6 +231,17 @@ export function NewAppointmentDialog({
           <div className="space-y-1.5">
             <Label>Técnico(s) (opcional)</Label>
             <TechnicianPicker selectedIds={technicianIds} onChange={setTechnicianIds} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="na-charge">Cobro al cliente (opcional)</Label>
+            <Input
+              id="na-charge"
+              value={charge}
+              maxLength={60}
+              onChange={(e) => setCharge(e.target.value)}
+              placeholder="$1,200 MXN + IVA"
+            />
           </div>
 
           <div className="space-y-1.5">

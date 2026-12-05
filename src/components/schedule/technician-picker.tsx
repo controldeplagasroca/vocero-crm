@@ -9,6 +9,7 @@ export type TechnicianDto = {
   id: string;
   name: string;
   phone: string | null;
+  email?: string | null;
   active: boolean;
 };
 
@@ -53,6 +54,7 @@ export function TechnicianPicker({
   const [addingNew, setAddingNew] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const [newEmail, setNewEmail] = useState("");
   const [saving, setSaving] = useState(false);
 
   function toggle(id: string) {
@@ -70,7 +72,11 @@ export function TechnicianPicker({
     const res = await fetch("/api/technicians", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, phone: newPhone.trim() || undefined }),
+      body: JSON.stringify({
+        name,
+        phone: newPhone.trim() || undefined,
+        email: newEmail.trim() || undefined,
+      }),
     }).catch(() => null);
     setSaving(false);
     if (!res?.ok) return;
@@ -79,6 +85,7 @@ export function TechnicianPicker({
     onChange([...selectedIds, data.technician.id]);
     setNewName("");
     setNewPhone("");
+    setNewEmail("");
     setAddingNew(false);
   }
 
@@ -139,6 +146,13 @@ export function TechnicianPicker({
             value={newPhone}
             onChange={(e) => setNewPhone(e.target.value)}
             placeholder="WhatsApp (opcional)"
+            className="h-8 text-xs"
+          />
+          <Input
+            type="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            placeholder="Gmail para su calendario (opcional)"
             className="h-8 text-xs"
           />
           <div className="flex gap-1.5">

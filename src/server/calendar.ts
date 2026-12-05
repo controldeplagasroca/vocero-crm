@@ -126,18 +126,23 @@ export async function createEvent(input: {
   contactId?: string;
   technicianIds?: string[];
   charge?: string;
+  clientName?: string;
+  /** Id fijo (base32hex) para que un reintento no duplique la cita. */
+  id?: string;
 }): Promise<CalendarEvent> {
   const calendar = getClient();
   const privateProps: Record<string, string> = { [SOURCE_KEY]: SOURCE_VALUE };
   if (input.address) privateProps[ADDRESS_KEY] = input.address;
   if (input.contactId) privateProps[CONTACT_ID_KEY] = input.contactId;
   if (input.charge) privateProps[CHARGE_KEY] = input.charge;
+  if (input.clientName) privateProps[CLIENT_KEY] = input.clientName;
   if (input.technicianIds?.length) {
     privateProps[TECHNICIAN_IDS_KEY] = input.technicianIds.join(",");
   }
   const res = await calendar.events.insert({
     calendarId: calendarId(),
     requestBody: {
+      id: input.id,
       summary: input.title,
       description: input.description,
       start: { dateTime: input.start.toISOString() },
@@ -155,6 +160,7 @@ export async function createEvent(input: {
     createdByNea: false,
     address: input.address ?? null,
     charge: input.charge ?? null,
+    clientName: input.clientName ?? null,
     contactId: input.contactId ?? null,
     technicianIds: input.technicianIds ?? [],
   };
@@ -267,4 +273,89 @@ export async function etiquetarTecnico(
       extendedProperties: { private: privateProps },
     },
   });
+}
+
+/* --- Calendarios de técnicos (ver server/technician-calendars.ts) ------- */
+
+function codigo(err: unknown): number | undefined {
+  return (err as { code?: number }).code;
+}
+
+/** Crea un calendario propio de la cuenta de servicio y lo comparte en solo
+ * lectura con el correo del técnico (Google le manda la invitación). */
+export async function crearCalendarioCompartido(nombre: string, email: string): Promise<string> {
+  const calendar = getClient();
+  const creado = await calendar.calendars.insert({
+    requestBody: { summary: nombre, timeZone: "America/Mexico_City" },
+  });
+  const id = creado.data.id!;
+  try {
+    await calendar.acl.insert({
+      calendarId: id,
+      requestBody: { role: "reader", scope: { type: "user", value: email } },
+    });
+  } catch (err) {
+    await calendar.calendars.delete({ calendarId: id }).catch(() => undefined);
+    throw err;
+  }
+  return id;
+}
+
+export async function borrarCalendario(id: string): Promise<void> {
+  await getClient().calendars.delete({ calendarId: id });
+}
+
+export type EventoEspejo = {
+  id: string;
+  summary: string;
+  description: string;
+  location: string;
+  start: string;
+  end: string;
+  hash: string;
+};
+
+/** Deja el calendario `calId` igual a `deseados` desde `timeMin` en adelante;
+ * lo anterior se conserva como historial. */
+export async function reconciliarCalendario(
+  calId: string,
+  deseados: EventoEspejo[],
+  timeMin: Date,
+  timeMax: Date
+): Promise<void> {
+  const calendar = getClient();
+  const res = await calendar.events.list({
+    calendarId: calId,
+    timeMin: timeMin.toISOString(),
+    timeMax: timeMax.toISOString(),
+    singleEvents: true,
+    maxResults: 250,
+  });
+  const actuales = new Map((res.data.items ?? []).map((ev) => [ev.id!, ev]));
+  for (const d of deseados) {
+    const actual = actuales.get(d.id);
+    actuales.delete(d.id);
+    if (actual?.extendedProperties?.private?.hash === d.hash) continue;
+    const requestBody = {
+      id: d.id,
+      status: "confirmed",
+      summary: d.summary,
+      description: d.description,
+      location: d.location,
+      start: { dateTime: d.start },
+      end: { dateTime: d.end },
+      extendedProperties: { private: { hash: d.hash } },
+    };
+    try {
+      if (actual) await calendar.events.update({ calendarId: calId, eventId: d.id, requestBody });
+      else await calendar.events.insert({ calendarId: calId, requestBody });
+    } catch (err) {
+      // 409: el id ya existió (cita quitada y vuelta a asignar) — se revive.
+      if (codigo(err) !== 409) throw err;
+      await calendar.events.update({ calendarId: calId, eventId: d.id, requestBody });
+    }
+  }
+  for (const id of actuales.keys()) {
+    await calendar.events.delete({ calendarId: calId, eventId: id });
+  }
 }
