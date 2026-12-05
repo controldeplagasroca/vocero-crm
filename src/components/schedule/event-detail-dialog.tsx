@@ -17,6 +17,7 @@ export type EventDto = {
   address: string | null;
   contactId: string | null;
   technicianIds: string[];
+  charge: string | null;
 };
 
 /**
@@ -39,6 +40,7 @@ export function EventDetailDialog({
 }) {
   const { technicians } = useTechnicians();
   const [selected, setSelected] = useState<string[]>(event.technicianIds);
+  const [charge, setCharge] = useState(event.charge ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -49,7 +51,7 @@ export function EventDetailDialog({
     const res = await fetch(`/api/schedule/events/${event.id}/assign`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ technicianIds: selected }),
+      body: JSON.stringify({ technicianIds: selected, charge }),
     }).catch(() => null);
     setSaving(false);
     if (!res?.ok) {
@@ -122,6 +124,19 @@ export function EventDetailDialog({
               setDirty(true);
             }}
           />
+          <label className="mt-2 block text-xs text-text-2">
+            Cobro al cliente (se le envía al técnico)
+            <input
+              className="mt-1 w-full rounded-md border bg-card px-2 py-1.5 text-sm"
+              maxLength={60}
+              placeholder="$1,200 MXN + IVA"
+              value={charge}
+              onChange={(e) => {
+                setCharge(e.target.value);
+                setDirty(true);
+              }}
+            />
+          </label>
           {dirty && (
             <div className="mt-2 flex gap-1.5">
               <Button size="sm" disabled={saving} onClick={() => void guardarAsignacion()}>
@@ -132,6 +147,7 @@ export function EventDetailDialog({
                 variant="ghost"
                 onClick={() => {
                   setSelected(event.technicianIds);
+                  setCharge(event.charge ?? "");
                   setDirty(false);
                 }}
               >
