@@ -39,7 +39,7 @@ export function isNeaConfigured(): boolean {
   return Boolean(env.NEA_BASE_URL && env.NEA_API_SECRET);
 }
 
-async function neaFetch(path: string, init?: RequestInit): Promise<Response> {
+export async function neaFetch(path: string, init?: RequestInit): Promise<Response> {
   const env = getEnv();
   if (!env.NEA_BASE_URL || !env.NEA_API_SECRET) {
     throw new NeaError(503, "not_configured", "Nea no está conectada (NEA_BASE_URL / NEA_API_SECRET)");
