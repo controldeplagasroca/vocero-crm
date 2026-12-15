@@ -28,6 +28,8 @@ const schemaCita = z.object({
   charge: z.string().trim().max(60).optional(),
   notes: z.string().trim().max(1000).optional(),
   technician: z.string().trim().max(120).optional(),
+  /** Varios técnicos en el mismo servicio (la ruta del día: «ALAN Y JOTA»). Manda sobre `technician`. */
+  technicians: z.array(z.string().trim().min(1).max(120)).max(5).optional(),
 });
 
 /** Alta de una cita que el dueño dicta a Nea por WhatsApp. POST /api/bot/citas */
@@ -50,13 +52,17 @@ export async function POST(req: Request) {
       scoped(schema.technician.organizationId, organizationId, eq(schema.technician.active, true))
     )
     .orderBy(asc(schema.technician.createdAt));
-  const tecnico = d.technician ? buscarTecnico(tecnicos, d.technician) : null;
-  if (d.technician && !tecnico) {
+  const pedidos = d.technicians?.length ? d.technicians : d.technician ? [d.technician] : [];
+  const asignados = pedidos.map((nombre) => buscarTecnico(tecnicos, nombre));
+  if (asignados.some((t) => !t)) {
     return Response.json(
       { error: { code: "unknown_technician" }, technicians: tecnicos.map((t) => t.name) },
       { status: 422 }
     );
   }
+  const elegidos = [...new Map(asignados.map((t) => [t!.id, t!])).values()];
+  const tecnico = elegidos.length === 1 ? elegidos[0]! : null;
+  const nombres = elegidos.length ? elegidos.map((t) => t.name).join(" y ") : null;
 
   const start = new Date(d.start);
   const end = new Date(start.getTime() + (d.durationMin ?? 60) * 60_000);
@@ -71,21 +77,28 @@ export async function POST(req: Request) {
   try {
     await createEvent({
       id,
-      title: tituloConTecnico(title, tecnico?.name ?? null),
-      description: descripcionConTecnico(descripcion, tecnico?.name ?? null),
+      title: tituloConTecnico(title, nombres),
+      description: descripcionConTecnico(descripcion, nombres),
       start,
       end,
       address: d.address,
       charge: d.charge,
       clientName: d.client,
-      technicianIds: tecnico ? [tecnico.id] : undefined,
+      technicianIds: elegidos.length ? elegidos.map((t) => t.id) : undefined,
     });
   } catch (err) {
     if ((err as { code?: number }).code !== 409) throw err;
-    return Response.json({ id, duplicated: true, technician: tecnico?.name ?? null, overlaps: [] });
+    return Response.json({
+      id,
+      duplicated: true,
+      technician: elegidos[0]?.name ?? null,
+      technicians: elegidos.map((t) => t.name),
+      overlaps: [],
+    });
   }
   if (tecnico) {
-    // El color por técnico es cosmético: si falla, la cita ya quedó.
+    // El color por técnico es cosmético: si falla, la cita ya quedó. Con varios
+    // técnicos no se etiqueta: dejaría solo al primero en la cita.
     await etiquetarTecnico(id, {
       technicianId: tecnico.id,
       name: tecnico.name,
@@ -98,7 +111,8 @@ export async function POST(req: Request) {
   return Response.json({
     id,
     duplicated: false,
-    technician: tecnico?.name ?? null,
+    technician: elegidos[0]?.name ?? null,
+    technicians: elegidos.map((t) => t.name),
     overlaps: empalmes,
   });
 }
