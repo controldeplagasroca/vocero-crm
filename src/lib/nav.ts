@@ -1,4 +1,6 @@
 import {
+  BellRing,
+  CalendarClock,
   CalendarDays,
   ChartColumn,
   FlaskConical,

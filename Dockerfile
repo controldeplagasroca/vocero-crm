@@ -27,6 +27,10 @@ RUN pnpm build
 RUN pnpm exec esbuild scripts/migrate.mjs --bundle --platform=node \
     --format=esm --outfile=migrate.bundle.mjs \
     --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
+# Fork ROCA: puente de migraciones (se corre a mano una vez; ver scripts/puente-fork.mjs)
+RUN pnpm exec esbuild scripts/puente-fork.mjs --bundle --platform=node \
+    --format=esm --outfile=puente-fork.bundle.mjs \
+    --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
 RUN pnpm exec esbuild scripts/seed/demo.ts --bundle --platform=node \
     --format=esm --outfile=seed-demo.bundle.mjs --alias:@=./src \
     --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);"
@@ -53,6 +57,7 @@ COPY --from=builder --chown=vocero:vocero /app/.next/static ./.next/static
 COPY --from=builder --chown=vocero:vocero /app/public ./public
 COPY --from=builder --chown=vocero:vocero /app/migrate.bundle.mjs ./migrate.mjs
 COPY --from=builder --chown=vocero:vocero /app/seed-demo.bundle.mjs ./seed-demo.mjs
+COPY --from=builder --chown=vocero:vocero /app/puente-fork.bundle.mjs ./puente-fork.mjs
 COPY --from=builder --chown=vocero:vocero /app/drizzle ./drizzle
 # Nombre propio a propósito: la imagen de node ya trae su docker-entrypoint.sh
 # (antepone `node` si el primer argumento no es un comando) y el nuestro le
@@ -74,4 +79,4 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=5 \
 
 ENTRYPOINT ["vocero-entrypoint.sh"]
 # Migrar al BOOT del contenedor nuevo y arrancar el server standalone
-CMD ["sh", "-c", "node migrate.mjs && node server.js"]
+CMD ["sh", "-c", "node puente-fork.mjs --aplicar && node migrate.mjs && node server.js"]

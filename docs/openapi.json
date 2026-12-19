@@ -9,6 +9,222 @@
   "servers": [{ "url": "https://tu-crm.example.com" }],
   "security": [{ "botKey": [] }],
   "paths": {
+    "/api/bot/citas": {
+      "post": {
+        "summary": "Dar de alta una cita (extensión del fork ROCA)",
+        "description": "Fork ROCA, no es parte del contrato del original. Alta de una cita que el dueño dicta a Nea por WhatsApp: crea el evento en Google Calendar y asigna uno o varios técnicos. Idempotente por `key` (el id del mensaje): reintentar no duplica. Requiere el calendario configurado (`GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CALENDAR_ID`).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "service",
+                  "client",
+                  "start"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Identifica el pedido; reintentar no duplica."
+                  },
+                  "service": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150
+                  },
+                  "client": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "start": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "ISO 8601 con zona horaria."
+                  },
+                  "durationMin": {
+                    "type": "integer",
+                    "minimum": 15,
+                    "maximum": 600,
+                    "default": 60
+                  },
+                  "phone": {
+                    "type": "string",
+                    "maxLength": 30
+                  },
+                  "address": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "charge": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "technician": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "technicians": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "description": "Varios técnicos en el mismo servicio. Manda sobre `technician`."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cita creada (o ya existente para esa `key`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La instancia aún no tiene organización",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`unknown_technician`: el técnico pedido no existe; la respuesta trae `technicians` con los activos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`not_configured`: el calendario no está configurado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bot/citas-tecnicos": {
+      "get": {
+        "summary": "Citas próximas con técnico asignado (extensión del fork ROCA)",
+        "description": "Fork ROCA, no es parte del contrato del original. Citas de los próximos 14 días con técnico asignado y teléfono, para que Nea le mande al técnico la confirmación y el recordatorio. La agenda de Google Calendar es la única fuente: una cita cancelada o reasignada deja de salir. De paso pone al día los calendarios de los técnicos.",
+        "responses": {
+          "200": {
+            "description": "Citas con técnico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "citas"
+                  ],
+                  "properties": {
+                    "citas": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "start": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "service": {
+                            "type": "string"
+                          },
+                          "client": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "address": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "charge": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "technicians": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "phone": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La instancia aún no tiene organización",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`not_configured`: el calendario no está configurado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bot/context": {
       "get": {
         "summary": "Contexto de una conversación",

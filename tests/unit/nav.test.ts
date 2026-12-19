@@ -20,21 +20,24 @@ describe("barra lateral agrupada", () => {
     const groups = appNavGroups({ role: "member" });
     expect(groups.map((g) => g.title)).toEqual(["Trabajo", "Agente", undefined]);
     expect(labels(groups)).toEqual([
-      ["Bandeja", "Pipeline", "Contactos"],
+      // Fork ROCA: Agendamiento y Recordatorios van siempre, sin bandera.
+      ["Bandeja", "Pipeline", "Contactos", "Agendamiento", "Recordatorios"],
       ["Agente", "Laboratorio"],
       ["Resultados"],
     ]);
   });
 
-  it("AGENDA añade Citas al final de Trabajo", () => {
+  it("AGENDA añade Citas después de Contactos", () => {
     const [trabajo] = appNavGroups({ agenda: true, role: "member" });
     expect(trabajo!.items.map((i) => i.label)).toEqual([
       "Bandeja",
       "Pipeline",
       "Contactos",
       "Citas",
+      "Agendamiento",
+      "Recordatorios",
     ]);
-    expect(trabajo!.items.at(-1)!.href).toBe("/bookings");
+    expect(trabajo!.items.find((i) => i.label === "Citas")!.href).toBe("/bookings");
   });
 
   it("la guía de inicio abre el grupo Agente solo para quien configura", () => {
