@@ -31,7 +31,7 @@ import {
 import { QuoteBlock } from "./quote-block";
 import { TemplateSender } from "./template-sender";
 import { resolverCitaEnNea, useCitasPendientes } from "./use-citas-pendientes";
-import { validarImagenAdjunta } from "@/lib/imagen-adjunta";
+import { MAX_ADJUNTOS, sumarAdjuntos } from "@/lib/adjuntos";
 import { EmojiPicker } from "./emoji-picker";
 import { insertAtSelection } from "@/lib/emojis";
 import { VoiceRecorder, type NotaGrabada } from "./voice-recorder";
@@ -80,8 +80,16 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<TemplateDto[]>([]);
-  const [file, setFile] = useState<File | null>(null);
-  const [filePreview, setFilePreview] = useState<string | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  // El primero manda en la interfaz (pie de foto, «hay adjunto»).
+  const file = files[0] ?? null;
+  // Miniaturas de las imágenes; se liberan al cambiar la lista.
+  const [previews, setPreviews] = useState<(string | null)[]>([]);
+  useEffect(() => {
+    const urls = files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null));
+    setPreviews(urls);
+    return () => urls.forEach((u) => u && URL.revokeObjectURL(u));
+  }, [files]);
   // Interruptor «Confirmar cita al enviar»: tercera vía de confirmación. Nea escribe el
   // texto de confirmación; si tú escribes el tuyo, se envía ese y la cita igual se confirma.
   const { citas, recargar: recargarCitas } = useCitasPendientes(conversation.id);
@@ -186,13 +194,6 @@ export function Composer({
     };
   }, []);
 
-  // La URL del preview de imagen se libera al reemplazar/limpiar el archivo.
-  useEffect(() => {
-    return () => {
-      if (filePreview) URL.revokeObjectURL(filePreview);
-    };
-  }, [filePreview]);
-
   // 051 — Cada cambio se guarda como borrador (vaciar la caja lo borra; enviar
   // la vacía). El adjunto no: 028 D5.
   useEffect(() => {
@@ -280,34 +281,25 @@ export function Composer({
     setText(next.text);
   }
 
-  function pickFile(f: File | null) {
-    if (filePreview) URL.revokeObjectURL(filePreview);
-    setFile(f);
-    setFilePreview(f && f.type.startsWith("image/") ? URL.createObjectURL(f) : null);
-    setError(null);
+  function addFiles(nuevos: File[]) {
+    if (sending || mediaSending.current || nuevos.length === 0) return;
+    const r = sumarAdjuntos(files, nuevos);
+    setFiles(r.files);
+    setError(r.sobraron ? `Máximo ${MAX_ADJUNTOS} archivos por envío.` : null);
+    taRef.current?.focus();
   }
 
-  /**
-   * 042 — Una imagen del portapapeles (o, 043, soltada en el chat): se valida
-   * aquí y queda como adjunto. Nunca envía.
-   */
-  function attachImage(files: File[], origen: "paste" | "drop") {
-    if (sending || mediaSending.current) return;
+  /** Archivos soltados en el chat o pegados del portapapeles. Nunca envía. */
+  function attachDropped(nuevos: File[]) {
     if (!conversation.composer.media) {
-      setError(`Pegar y arrastrar imágenes está disponible en WhatsApp; ${CHANNEL_LABEL[conversation.channel]} no admite adjuntos.`);
+      setError(`Adjuntar archivos está disponible en WhatsApp; ${CHANNEL_LABEL[conversation.channel]} no admite adjuntos.`);
       return;
     }
     if (!textoLibre) {
-      setError("La ventana está cerrada: no se puede adjuntar una imagen. Solo sale una plantilla.");
+      setError("La ventana está cerrada: no se puede adjuntar un archivo. Solo sale una plantilla.");
       return;
     }
-    const result = validarImagenAdjunta(files, origen);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    pickFile(result.file);
-    taRef.current?.focus();
+    addFiles(nuevos);
   }
 
   function isFileDrag(e: DragEvent<HTMLDivElement>) {
@@ -329,7 +321,7 @@ export function Composer({
     return (
       <div
         role="region"
-        aria-label="Chat: adjuntar imagen"
+        aria-label="Chat: adjuntar archivos"
         // 061 — El hilo con su compositor es una tarjeta en escritorio. El
         // fondo (con sus dibujos) es de la tarjeta: hilo y compositor van
         // transparentes encima, así los dibujos no se cortan entre los dos.
@@ -356,7 +348,7 @@ export function Composer({
           dragDepth.current = 0;
           setDragging(false);
           if (modalAbierto(e)) return;
-          attachImage(Array.from(e.dataTransfer.files), "drop");
+          attachDropped(Array.from(e.dataTransfer.files));
         }}
       >
         {children}
@@ -372,7 +364,7 @@ export function Composer({
             className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-brand bg-brand-tint p-4"
           >
             <p className="rounded-md bg-background px-4 py-3 text-center text-sm font-semibold text-brand-ink shadow-sm">
-              Suelta la imagen para adjuntarla
+              Suelta los archivos para adjuntarlos
             </p>
           </div>
         )}
@@ -438,26 +430,36 @@ export function Composer({
       dragDepth.current = 0;
       setDragging(false);
       setSending(true);
-      const form = new FormData();
-      form.set("file", file);
       const caption = text.trim();
-      if (caption) form.set("caption", caption);
-      if (replyTo) form.set("replyToMessageId", replyTo.id);
-      const err = await apiSend(
-        `/api/conversations/${conversation.id}/messages/media`,
-        { method: "POST", body: form }
-      );
+      let enviados = 0;
+      let err: string | null = null;
+      for (const [i, adjunto] of files.entries()) {
+        const form = new FormData();
+        form.set("file", adjunto);
+        // El texto y la cita acompañan solo al primero.
+        if (i === 0 && caption) form.set("caption", caption);
+        if (i === 0 && replyTo) form.set("replyToMessageId", replyTo.id);
+        err = await apiSend(`/api/conversations/${conversation.id}/messages/media`, {
+          method: "POST",
+          body: form,
+        });
+        if (err) {
+          err = files.length > 1 ? `${adjunto.name}: ${err}` : err;
+          break;
+        }
+        enviados++;
+      }
       setSending(false);
       mediaSending.current = false;
-      if (err) {
-        setError(err);
-        return;
+      // Los que ya salieron se quitan; los pendientes se quedan para reintentar.
+      setFiles(files.slice(enviados));
+      if (enviados > 0) {
+        setText("");
+        if (taRef.current) taRef.current.style.height = "auto";
+        onReplyChange?.(null);
+        onSent();
       }
-      pickFile(null);
-      setText("");
-      if (taRef.current) taRef.current.style.height = "auto";
-      onReplyChange?.(null);
-      onSent();
+      if (err) setError(err);
       return;
     }
 
@@ -747,33 +749,37 @@ export function Composer({
         </div>
       )}
 
-      {file && (
-        <div className="mb-2.5 flex items-center gap-2.5 rounded-md border bg-subtle p-2.5">
-          {filePreview ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={filePreview}
-              alt={file.name}
-              className="h-14 w-14 rounded object-cover"
-            />
-          ) : (
-            <FileText className="h-8 w-8 shrink-0 text-brand" strokeWidth={1.5} />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{file.name}</p>
-            <p className="text-xs text-text-3">
-              {formatBytes(file.size)} · el texto de abajo va como pie del adjunto
-            </p>
-          </div>
-          <button
-            onClick={() => pickFile(null)}
-            disabled={sending}
-            aria-label="Quitar adjunto"
-            className="rounded p-1 text-text-3 hover:bg-secondary hover:text-foreground"
-          >
-            <X className="h-4 w-4" strokeWidth={1.7} />
-          </button>
-        </div>
+      {files.length > 0 && (
+        <ul className="mb-2.5 max-h-40 space-y-1.5 overflow-y-auto">
+          {files.map((f, i) => (
+            <li
+              key={`${f.name}|${f.size}|${f.lastModified}`}
+              className="flex items-center gap-2.5 rounded-md border bg-subtle p-2.5"
+            >
+              {previews[i] ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={previews[i]} alt={f.name} className="h-12 w-12 rounded object-cover" />
+              ) : (
+                <FileText className="h-8 w-8 shrink-0 text-brand" strokeWidth={1.5} />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{f.name}</p>
+                <p className="text-xs text-text-3">
+                  {formatBytes(f.size)}
+                  {i === 0 && " · el texto de abajo va como pie del primer adjunto"}
+                </p>
+              </div>
+              <button
+                onClick={() => setFiles((actual) => actual.filter((x) => x !== f))}
+                disabled={sending}
+                aria-label={`Quitar ${f.name}`}
+                className="rounded p-1 text-text-3 hover:bg-secondary hover:text-foreground"
+              >
+                <X className="h-4 w-4" strokeWidth={1.7} />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
       {grabando ? (
@@ -793,10 +799,11 @@ export function Composer({
         <input
           ref={fileRef}
           type="file"
+          multiple
           className="hidden"
           disabled={sending}
           onChange={(e) => {
-            if (!sending) pickFile(e.target.files?.[0] ?? null);
+            addFiles(Array.from(e.target.files ?? []));
             // Elegir el mismo archivo otra vez también avisa.
             e.target.value = "";
           }}
@@ -866,7 +873,7 @@ export function Composer({
               setError("No se pudo leer la imagen del portapapeles. Cópiala de nuevo.");
               return;
             }
-            attachImage(files as File[], "paste");
+            attachDropped(files as File[]);
           }}
           onChange={(e) => {
             setText(e.target.value);

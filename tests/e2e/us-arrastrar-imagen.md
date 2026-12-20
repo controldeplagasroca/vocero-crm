@@ -31,3 +31,5 @@ archivos, como el del sistema al arrastrar desde el escritorio.
   unitaria en `tests/unit/forward-image.test.ts`.
 - El arnés de la 042 (`scripts/e2e-imagenes.mjs`) también pasa sobre esta
   rama: el hilo ahora vive dentro del compositor.
+
+> Fork ROCA: ahora se pueden soltar o elegir **varios archivos de cualquier tipo admitido** (máx. 10); salen uno por uno y el texto va como pie del primero.
