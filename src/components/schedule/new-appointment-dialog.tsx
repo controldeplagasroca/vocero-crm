@@ -102,8 +102,8 @@ export function NewAppointmentDialog({
   const [title, setTitle] = useState(prefill?.title ?? "");
   const [notes, setNotes] = useState(prefill?.notes ?? "");
   const [address, setAddress] = useState(prefill?.address ?? "");
-  const [date, setDate] = useState(today.toISOString().slice(0, 10));
-  const [time, setTime] = useState("10:00");
+  const [date, setDate] = useState(prefill?.date ?? today.toISOString().slice(0, 10));
+  const [time, setTime] = useState(prefill?.time ?? "10:00");
   const [durationMin, setDurationMin] = useState(prefill?.durationMin ?? 60);
   const [contactId, setContactId] = useState<string | null>(prefill?.contact?.id ?? null);
   const [technicianIds, setTechnicianIds] = useState<string[]>([]);

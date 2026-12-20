@@ -68,7 +68,7 @@ export async function POST(req: Request) {
   const end = new Date(start.getTime() + (d.durationMin ?? 60) * 60_000);
   const id = createHash("sha1").update(`bot:${d.key}`).digest("hex");
   const cercanas = await listUpcomingEvents({ timeMin: start, timeMax: end });
-  const empalmes = cercanas.filter((ev) => ev.id !== id).map((ev) => ev.title);
+  const empalmes = cercanas.filter((ev) => ev.id !== id && ev.kind !== "recordatorio").map((ev) => ev.title);
   const descripcion = [d.phone ? `Teléfono: ${d.phone}` : null, d.notes ?? null]
     .filter(Boolean)
     .join("\n");

@@ -48,6 +48,7 @@ const postSchema = z.object({
   contactId: z.string().min(1).optional(),
   technicianIds: z.array(z.string().min(1)).max(10).optional(),
   charge: z.string().trim().max(60).optional(),
+  kind: z.enum(["cita", "recordatorio"]).optional(),
 });
 
 export const POST = withAuth(async (session, req: Request) => {
@@ -76,6 +77,7 @@ export const POST = withAuth(async (session, req: Request) => {
     contactId: body.data.contactId,
     technicianIds: body.data.technicianIds,
     charge: body.data.charge,
+    kind: body.data.kind,
   });
 
   // Si la cita trae cliente + dirección, se aprovecha para completar su

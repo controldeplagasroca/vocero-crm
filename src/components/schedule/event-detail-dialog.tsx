@@ -18,6 +18,7 @@ export type EventDto = {
   contactId: string | null;
   technicianIds: string[];
   charge: string | null;
+  kind?: "cita" | "recordatorio";
 };
 
 /**
@@ -31,12 +32,15 @@ export function EventDetailDialog({
   onReschedule,
   onCancel,
   onAssigned,
+  onConvert,
 }: {
   event: EventDto;
   onClose: () => void;
   onReschedule: () => void;
   onCancel: () => void;
   onAssigned: (event: EventDto) => void;
+  /** Recordatorio → cita con la fecha y hora sugeridas. */
+  onConvert: () => void;
 }) {
   const { technicians } = useTechnicians();
   const [selected, setSelected] = useState<string[]>(event.technicianIds);
@@ -64,6 +68,50 @@ export function EventDetailDialog({
   }
 
   const namesById = new Map(technicians.map((t) => [t.id, t.name]));
+
+  if (event.kind === "recordatorio") {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4"
+        onClick={onClose}
+      >
+        <div
+          role="dialog"
+          aria-label="Detalle de recordatorio"
+          className="w-full max-w-md rounded-lg border-2 border-dashed border-warning-soft bg-card p-5 shadow-xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="mb-1 flex items-start justify-between gap-2">
+            <h3 className="font-semibold">{event.title}</h3>
+            <Badge variant="outline">Recordatorio</Badge>
+          </div>
+          <p className="mb-3 text-xs text-text-3">
+            {dayMonthLabel(new Date(event.start))} · {timeLabel(new Date(event.start))} · no
+            ocupa horario
+          </p>
+          {event.description && (
+            <p className="mb-3 whitespace-pre-wrap text-xs text-text-3">{event.description}</p>
+          )}
+          <Button className="w-full" onClick={onConvert}>
+            Confirmar como cita
+          </Button>
+          <div className="mt-4 flex justify-between gap-2 border-t pt-3">
+            <Button variant="ghost" onClick={onClose}>
+              Cerrar
+            </Button>
+            <div className="flex gap-1.5">
+              <Button variant="outline" size="sm" onClick={onReschedule}>
+                <RotateCcw className="h-3.5 w-3.5" /> Cambiar fecha
+              </Button>
+              <Button variant="outline" size="sm" onClick={onCancel}>
+                <Trash2 className="h-3.5 w-3.5" /> Eliminar
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

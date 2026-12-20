@@ -12,6 +12,8 @@ import { descripcionConTecnico, tituloConTecnico } from "@/lib/technician-label"
  * agendó.
  */
 
+export type EventKind = "cita" | "recordatorio";
+
 export type CalendarEvent = {
   id: string;
   title: string;
@@ -29,6 +31,8 @@ export type CalendarEvent = {
   charge: string | null;
   /** Nombre del cliente cuando lo manda ROCA OPS (cita sin contacto ligado). */
   clientName?: string | null;
+  /** «recordatorio» = aviso propio del equipo: no ocupa horario ni es una cita. */
+  kind?: EventKind;
 };
 
 class CalendarNotConfiguredError extends Error {
@@ -74,13 +78,17 @@ const CONTACT_ID_KEY = "contactId";
 const ADDRESS_KEY = "address";
 const CHARGE_KEY = "charge";
 const CLIENT_KEY = "clientName";
+const KIND_KEY = "kind";
+/** Amarillo «banana» de Google Calendar, para distinguirlo de las citas. */
+const REMINDER_COLOR_ID = "5";
 
 function readPrivateProps(
   ev: import("googleapis").calendar_v3.Schema$Event
-): Pick<CalendarEvent, "address" | "contactId" | "technicianIds" | "charge" | "clientName"> {
+): Pick<CalendarEvent, "address" | "contactId" | "technicianIds" | "charge" | "clientName" | "kind"> {
   const props = ev.extendedProperties?.private ?? {};
   const rawTechnicianIds = props[TECHNICIAN_IDS_KEY];
   return {
+    kind: props[KIND_KEY] === "recordatorio" ? "recordatorio" : "cita",
     address: props[ADDRESS_KEY] ?? null,
     charge: props[CHARGE_KEY] ?? null,
     clientName: props[CLIENT_KEY] ?? null,
@@ -127,6 +135,7 @@ export async function createEvent(input: {
   technicianIds?: string[];
   charge?: string;
   clientName?: string;
+  kind?: EventKind;
   /** Id fijo (base32hex) para que un reintento no duplique la cita. */
   id?: string;
 }): Promise<CalendarEvent> {
@@ -136,6 +145,8 @@ export async function createEvent(input: {
   if (input.contactId) privateProps[CONTACT_ID_KEY] = input.contactId;
   if (input.charge) privateProps[CHARGE_KEY] = input.charge;
   if (input.clientName) privateProps[CLIENT_KEY] = input.clientName;
+  const esRecordatorio = input.kind === "recordatorio";
+  if (esRecordatorio) privateProps[KIND_KEY] = "recordatorio";
   if (input.technicianIds?.length) {
     privateProps[TECHNICIAN_IDS_KEY] = input.technicianIds.join(",");
   }
@@ -148,6 +159,9 @@ export async function createEvent(input: {
       start: { dateTime: input.start.toISOString() },
       end: { dateTime: input.end.toISOString() },
       extendedProperties: { private: privateProps },
+      // «Disponible» (transparent): Nea y el cálculo de huecos lo ignoran, así
+      // que un recordatorio nunca bloquea un horario de cita.
+      ...(esRecordatorio ? { transparency: "transparent", colorId: REMINDER_COLOR_ID } : {}),
     },
   });
   const ev = res.data;
@@ -163,6 +177,7 @@ export async function createEvent(input: {
     clientName: input.clientName ?? null,
     contactId: input.contactId ?? null,
     technicianIds: input.technicianIds ?? [],
+    kind: esRecordatorio ? "recordatorio" : "cita",
   };
 }
 

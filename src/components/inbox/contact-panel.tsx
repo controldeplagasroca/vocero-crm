@@ -4,6 +4,7 @@ import { HANDOFF_LABELS } from "@/lib/eventos-hilo";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  BellPlus,
   CalendarPlus,
   Cable,
   Check,
@@ -34,6 +35,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
 import { NewAppointmentDialog } from "@/components/schedule/new-appointment-dialog";
+import { NewReminderDialog } from "@/components/schedule/new-reminder-dialog";
 import { prefillDesdeFicha } from "@/lib/cita-prefill";
 import { CitasPorAprobar } from "./citas-por-aprobar";
 import { useCitasPendientes } from "./use-citas-pendientes";
@@ -85,6 +87,8 @@ export function ContactPanel({
 }) {
   const { citas, recargar: recargarCitas } = useCitasPendientes(conversation.id, refreshKey);
   const [agendando, setAgendando] = useState(false);
+  const [recordando, setRecordando] = useState(false);
+  const [recordatorioCreado, setRecordatorioCreado] = useState(false);
   const [citaCreada, setCitaCreada] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // 076 — Al apagar la IA se pregunta por cuánto tiempo.
@@ -259,6 +263,23 @@ export function ContactPanel({
             <CalendarPlus className="mr-1.5 h-4 w-4" strokeWidth={1.7} />
             Agendar cita
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-2 w-full border-dashed border-warning-soft text-warning-text"
+            onClick={() => {
+              setRecordatorioCreado(false);
+              setRecordando(true);
+            }}
+          >
+            <BellPlus className="mr-1.5 h-4 w-4" strokeWidth={1.7} />
+            Recordatorio
+          </Button>
+          {recordatorioCreado && (
+            <p className="mt-1.5 text-center text-[11px] text-warning-text">
+              Recordatorio guardado ✓ — está en la Agenda, sin ocupar horario
+            </p>
+          )}
           {citaCreada && (
             <p className="mt-1.5 text-center text-[11px] text-brand-text">
               Cita agendada ✓ — ya está en la Agenda
@@ -516,6 +537,16 @@ export function ContactPanel({
           contactName={conversation.contact.name}
           onCancel={() => setConfirmingDelete(false)}
           onConfirm={onDeleteConversation}
+        />
+      )}
+      {recordando && (
+        <NewReminderDialog
+          contact={conversation.contact}
+          onClose={() => setRecordando(false)}
+          onCreated={() => {
+            setRecordando(false);
+            setRecordatorioCreado(true);
+          }}
         />
       )}
       {agendando && (

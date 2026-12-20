@@ -95,7 +95,9 @@ export function MonthView({
                       }}
                       className={cn(
                         "truncate rounded px-1 py-0.5 text-[10px] leading-tight",
-                        hasTechnician
+                        ev.kind === "recordatorio"
+                          ? "border border-dashed border-warning-soft text-warning-text"
+                          : hasTechnician
                           ? "bg-brand text-brand-fg"
                           : "bg-warning-tint text-warning-text"
                       )}
