@@ -1,36 +1,68 @@
 "use client";
 
+import { HANDOFF_LABELS } from "@/lib/eventos-hilo";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarPlus, Check, ChevronRight, Sparkles, UserRound } from "lucide-react";
+import {
+  CalendarPlus,
+  Cable,
+  Check,
+  ChevronRight,
+  Inbox,
+  Power,
+  Trash2,
+  UserRound,
+} from "lucide-react";
+import {
+  externalAnswerLabel,
+  externalAnswering,
+  externalDown,
+  type BrainStatusDto,
+} from "@/lib/brain-status";
 import type {
+  AnuncioDto,
   ConversationDto,
   FichaDto,
   FichaValue,
   StageDto,
 } from "@/lib/types";
 import { cn, formatPhone } from "@/lib/utils";
+import { AnuncioOrigen } from "@/components/anuncio-origen";
 import { ContactAvatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
 import { NewAppointmentDialog } from "@/components/schedule/new-appointment-dialog";
 import { prefillDesdeFicha } from "@/lib/cita-prefill";
 import { CitasPorAprobar } from "./citas-por-aprobar";
 import { useCitasPendientes } from "./use-citas-pendientes";
+import { DeleteConversationDialog } from "./delete-conversation-dialog";
 
-const HANDOFF_LABELS: Record<string, string> = {
-  cliente: "El cliente pidió un humano",
-  modelo: "El agente decidió escalar",
-  error: "Error del proveedor de IA",
-  ventana: "Ventana de 24h cerrada",
-  manual_reply: "Respondiste desde el teléfono — IA en pausa",
-};
+type DuracionPausa = "1h" | "manana" | "indefinida";
+
+/** 076 — Las tres duraciones de la pausa manual. */
+const OPCIONES_PAUSA: { valor: DuracionPausa; etiqueta: string }[] = [
+  { valor: "1h", etiqueta: "1 hora" },
+  { valor: "manana", etiqueta: "Hasta mañana" },
+  { valor: "indefinida", etiqueta: "Indefinida" },
+];
+
+/** «En pausa hasta las 15:30», «… hasta mañana, 09:00» o «En pausa». */
+function textoPausaHasta(iso: string | null): string {
+  if (!iso) return "En pausa";
+  const fin = new Date(iso);
+  if (fin.getTime() <= Date.now()) return "En pausa · vuelve cuando el cliente escriba";
+  const hora = fin.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const mismoDia = fin.toDateString() === new Date().toDateString();
+  return mismoDia ? `En pausa hasta las ${hora}` : `En pausa hasta mañana, ${hora}`;
+}
 
 export function ContactPanel({
   conversation,
   refreshKey = 0,
   onPatchConversation,
+  onDeleteConversation,
   onSendToClient,
   onCitaChanged,
   onClose,
@@ -41,13 +73,22 @@ export function ContactPanel({
   onPatchConversation: (patch: {
     aiEnabled?: boolean;
     reactivate?: boolean;
+    /** 076 — Cuánto dura la pausa al apagar la IA. */
+    pauseFor?: DuracionPausa;
   }) => Promise<void>;
+  /** 026 — Ausente = quien mira no puede eliminar: no se le ofrece. */
+  onDeleteConversation?: (alsoContact: boolean) => Promise<string | null>;
   /** Envía un mensaje al cliente como persona (confirmaciones de cita). */
   onSendToClient: (text: string) => Promise<string | null>;
   onCitaChanged: () => void;
   onClose: () => void;
 }) {
   const { citas, recargar: recargarCitas } = useCitasPendientes(conversation.id, refreshKey);
+  const [agendando, setAgendando] = useState(false);
+  const [citaCreada, setCitaCreada] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // 076 — Al apagar la IA se pregunta por cuánto tiempo.
+  const [eligiendoPausa, setEligiendoPausa] = useState(false);
   const [notes, setNotes] = useState("");
   const [ficha, setFicha] = useState<FichaDto>({});
   const [notesLoaded, setNotesLoaded] = useState(false);
@@ -55,47 +96,57 @@ export function ContactPanel({
   const [stages, setStages] = useState<StageDto[]>([]);
   const [currentStageId, setCurrentStageId] = useState<string | null>(null);
   const [leadId, setLeadId] = useState<string | null>(null);
-  // Estado global del agente: sin esto, el toggle "Respondiendo" mentiría
-  // cuando el agente aún no se ha configurado/encendido.
-  const [agentEnabled, setAgentEnabled] = useState(false);
-  const [aiConfigured, setAiConfigured] = useState(false);
-  const [agendando, setAgendando] = useState(false);
-  const [citaCreada, setCitaCreada] = useState(false);
+  // 018: de qué anuncio llegó; null si escribió por su cuenta.
+  const [anuncio, setAnuncio] = useState<AnuncioDto | null>(null);
+  // Quién responde: el agente conectado (036: el CRM no trae uno), conectado
+  // pero apagado, o nadie (bandeja manual). Sin esto, el toggle diría
+  // «Respondiendo» cuando no contesta nadie.
+  const [brain, setBrain] = useState<BrainStatusDto | null>(null);
 
   const contactId = conversation.contact.id;
 
-  const agentReady = aiConfigured && agentEnabled;
-  // El control es la FUENTE DE VERDAD de la conversación: el agente in-process
-  // y cualquier cerebro externo conectado por /api/bot/* respetan este flag,
-  // así que el toggle opera siempre — `agentReady` solo matiza el texto.
+  // Hasta donde se sabe, contesta: el CRM le despacha (agente conectado e
+  // interruptor encendido) y, si hay /health, está en línea.
+  const externalActive = brain ? externalAnswering(brain) : false;
+  // El control es la FUENTE DE VERDAD de la conversación: el agente conectado
+  // (por despacho o por /api/bot/*) respeta este flag, así que el toggle opera
+  // siempre — `externalActive` solo matiza el texto.
   const aiActive = conversation.aiEnabled && !conversation.handoffAt;
+
+  // Aparte del resto: consultar el /health del cerebro externo puede tardar
+  // hasta 2 s, y eso no debe demorar la etapa ni la ficha.
+  const loadBrain = useCallback(async () => {
+    const b = await fetch("/api/agent/brain-status")
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    if (b) setBrain(b);
+  }, []);
 
   // Carga inicial (incluye notas): se re-ejecuta al cambiar de contacto.
   const refetch = useCallback(async () => {
-    const [detail, stagesRes, agentRes] = await Promise.all([
+    void loadBrain();
+    const [detail, stagesRes] = await Promise.all([
       fetch(`/api/contacts/${contactId}`).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/pipeline/stages").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/agent/profile").then((r) => (r.ok ? r.json() : null)),
-    ]).catch(() => [null, null, null]);
+    ]).catch(() => [null, null]);
     if (detail) {
       setNotes(detail.contact?.notes ?? "");
       setFicha(detail.contact?.ficha ?? {});
       setCurrentStageId(detail.stage?.id ?? null);
       setLeadId(detail.lead?.id ?? null);
+      setAnuncio(detail.anuncio ?? null);
     }
     if (stagesRes) setStages(stagesRes.stages);
-    setAgentEnabled(Boolean(agentRes?.profile?.enabled));
-    setAiConfigured(Boolean(agentRes?.aiConfigured));
     setNotesLoaded(true);
-  }, [contactId]);
+  }, [contactId, loadBrain]);
 
-  // Refetch en vivo (etapa/lead + estado del agente) SIN tocar las notas, para
+  // Refetch en vivo (etapa/lead + quién responde) SIN tocar las notas, para
   // no pisar lo que el operador esté escribiendo. Lo dispara el SSE.
   const refreshLive = useCallback(async () => {
-    const [detail, agentRes] = await Promise.all([
-      fetch(`/api/contacts/${contactId}`).then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/agent/profile").then((r) => (r.ok ? r.json() : null)),
-    ]).catch(() => [null, null]);
+    void loadBrain();
+    const detail = await fetch(`/api/contacts/${contactId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
     if (detail) {
       // La ficha SÍ se refresca en vivo: el agente la va llenando mientras la
       // conversación ocurre, y verla aparecer sola es justo para lo que sirve.
@@ -103,15 +154,16 @@ export function ContactPanel({
       setFicha(detail.contact?.ficha ?? {});
       setCurrentStageId(detail.stage?.id ?? null);
       setLeadId(detail.lead?.id ?? null);
+      // La imagen del creativo se copia después de que entra el mensaje: este
+      // refetch en vivo es lo que la hace aparecer sin recargar.
+      setAnuncio(detail.anuncio ?? null);
     }
-    if (agentRes) {
-      setAgentEnabled(Boolean(agentRes.profile?.enabled));
-      setAiConfigured(Boolean(agentRes.aiConfigured));
-    }
-  }, [contactId]);
+  }, [contactId, loadBrain]);
 
   useEffect(() => {
     setNotesLoaded(false);
+    // Al cambiar de contacto no puede asomarse el anuncio del anterior.
+    setAnuncio(null);
     void refetch();
   }, [refetch]);
 
@@ -163,10 +215,10 @@ export function ContactPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="sticky top-0 flex items-center justify-between border-b bg-background px-4 py-3">
-        <h3 className="text-[13px] font-[650] uppercase tracking-wide text-text-2">
-          Detalles
-        </h3>
+      {/* Por debajo de xl el panel flota (bg-popover, ver InboxClient): su
+          cabecera va del mismo tono para no dejar una franja más oscura. */}
+      <header className="sticky top-0 flex items-center justify-between border-b bg-background px-4 py-3 max-xl:bg-popover">
+        <h3 className="kicker text-text-2">Detalles</h3>
         <button
           onClick={onClose}
           aria-label="Ocultar panel"
@@ -186,7 +238,7 @@ export function ContactPanel({
               size="md"
             />
             <div className="min-w-0">
-              <p className="truncate text-sm font-[650]">
+              <p className="truncate text-sm font-bold tracking-tight">
                 {conversation.contact.name}
               </p>
               <p className="text-xs text-text-3">
@@ -233,7 +285,7 @@ export function ContactPanel({
             </div>
           )}
 
-          <div className="mt-3 rounded-md border bg-secondary/50 px-3 py-2.5">
+          <div className="mt-3 rounded-md border bg-subtle px-3 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[13px] font-medium">IA en esta conversación</p>
@@ -241,57 +293,125 @@ export function ContactPanel({
                   {conversation.handoffAt
                     ? "En pausa · atención humana"
                     : !conversation.aiEnabled
-                      ? "En pausa"
-                      : agentReady
+                      ? textoPausaHasta(conversation.aiPausedUntil)
+                      : externalActive
                         ? "Respondiendo"
                         : "Activada"}
                 </p>
               </div>
-              <button
-                role="switch"
-                aria-checked={aiActive}
-                aria-label="IA en esta conversación"
-                onClick={() => {
-                  void onPatchConversation({
-                    aiEnabled: !conversation.aiEnabled,
-                  });
+              <Switch
+                size="sm"
+                checked={aiActive}
+                label="IA en esta conversación"
+                onCheckedChange={() => {
+                  if (aiActive) {
+                    // 076: apagar pregunta por cuánto; encender es inmediato.
+                    setEligiendoPausa((v) => !v);
+                    return;
+                  }
+                  // Encender saca también del traspaso: el interruptor dice
+                  // «en pausa» y encenderlo es «que vuelva la IA».
+                  void onPatchConversation(
+                    conversation.handoffAt ? { reactivate: true } : { aiEnabled: true }
+                  );
                 }}
-                className={cn(
-                  "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full px-0.5 transition-colors",
-                  aiActive ? "bg-brand" : "bg-border-strong"
-                )}
-              >
-                <span
-                  className={cn(
-                    "h-4 w-4 rounded-full bg-knob shadow-sm transition-transform",
-                    aiActive ? "translate-x-4" : "translate-x-0"
-                  )}
-                />
-              </button>
+              />
             </div>
 
-            {!agentReady && (
+            {eligiendoPausa && aiActive && (
+              <div
+                role="group"
+                aria-label="Pausar la IA"
+                className="mt-2.5 rounded-md border bg-background p-2.5"
+              >
+                <p className="text-[12px] font-medium">¿Por cuánto tiempo pausas la IA?</p>
+                <p className="mt-0.5 text-[11px] text-text-3">
+                  Al terminar, vuelve a contestar cuando el cliente escriba.
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                  {OPCIONES_PAUSA.map((o) => (
+                    <Button
+                      key={o.valor}
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setEligiendoPausa(false);
+                        void onPatchConversation({ aiEnabled: false, pauseFor: o.valor });
+                      }}
+                    >
+                      {o.etiqueta}
+                    </Button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="mt-2 text-[11px] text-text-3 underline underline-offset-2 hover:text-foreground"
+                  onClick={() => setEligiendoPausa(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            )}
+
+            {brain && externalActive ? (
+              <p className="mt-2 flex items-center gap-1.5 text-[11px] text-text-3">
+                <Cable className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
+                {externalAnswerLabel(brain)}
+              </p>
+            ) : brain && brain.dispatch.active && externalDown(brain) ? (
               <div className="mt-2.5 flex items-start gap-2 rounded-md border border-warning-soft bg-warning-tint p-2.5">
-                <Sparkles
+                <Cable
                   className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning-text"
                   strokeWidth={1.7}
                 />
                 <p className="text-[11px] leading-relaxed text-warning-text">
-                  {aiConfigured
-                    ? "El agente de Vocero no responde por su cuenta. Configura lo básico y enciéndelo (o conecta tu propio bot por la API)."
-                    : "Falta la clave de IA de la instancia (OPENROUTER_API_TOKEN) para que el agente responda, o conecta tu propio bot por la API."}
-                  {aiConfigured && (
-                    <Link
-                      href="/agent"
-                      className="ml-1 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
-                    >
-                      Configurar agente →
-                    </Link>
-                  )}
+                  Tu agente no está en línea: nadie contesta en automático hasta
+                  que vuelva.
+                  <Link
+                    href="/agent"
+                    className="ml-1 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
+                  >
+                    Ver en Agente →
+                  </Link>
                 </p>
               </div>
-            )}
+            ) : brain && brain.dispatch.active ? (
+              <div className="mt-2.5 flex items-start gap-2 rounded-md border border-warning-soft bg-warning-tint p-2.5">
+                <Power
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning-text"
+                  strokeWidth={1.7}
+                />
+                <p className="text-[11px] leading-relaxed text-warning-text">
+                  Tu agente está conectado pero apagado: contestas tú.
+                  <Link
+                    href="/agent"
+                    className="ml-1 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
+                  >
+                    Encenderlo →
+                  </Link>
+                </p>
+              </div>
+            ) : brain ? (
+              <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-text-3">
+                <Inbox className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
+                <span>
+                  Bandeja manual: sin agente conectado, contestas tú.{" "}
+                  <Link
+                    href="/agent"
+                    className="whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
+                  >
+                    Ver en Agente →
+                  </Link>
+                </span>
+              </p>
+            ) : null}
           </div>
+
+          {anuncio && (
+            <div className="mt-3">
+              <AnuncioOrigen anuncio={anuncio} />
+            </div>
+          )}
         </section>
 
         {/* Citas que Nea dejó por aprobar: confirmar, proponer otra hora o rechazar */}
@@ -307,9 +427,7 @@ export function ContactPanel({
         {/* Stepper de etapa */}
         {stages.length > 0 && leadId && (
           <section className="border-b p-4">
-            <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-text-3">
-              Etapa del pipeline
-            </p>
+            <p className="kicker mb-3">Etapa del pipeline</p>
             <ol>
               {stages.map((s, i) => {
                 const done = currentIndex >= 0 && i < currentIndex;
@@ -357,13 +475,11 @@ export function ContactPanel({
         <FichaPanel ficha={ficha} onSave={saveFicha} />
 
         {/* Notas */}
-        <section className="p-4">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-text-3">
-            Notas
-          </p>
+        <section className={cn("p-4", onDeleteConversation && "border-b")}>
+          <p className="kicker mb-2">Notas del contacto</p>
           <Textarea
             rows={5}
-            placeholder="Notas internas sobre este contacto…"
+            placeholder="Lo fijo del cliente: dirección, cómo prefiere pagar… (lo de esta conversación va en Nota interna)"
             value={notes}
             disabled={!notesLoaded}
             onChange={(e) => setNotes(e.target.value)}
@@ -375,11 +491,33 @@ export function ContactPanel({
             disabled={savingNotes || !notesLoaded}
             onClick={() => void saveNotes()}
           >
-            {savingNotes ? "Guardando…" : "Guardar notas"}
+            {savingNotes ? "Guardando…" : "Guardar notas del contacto"}
           </Button>
         </section>
+
+        {/* 026 — Al fondo y sin color de alarma: está a la mano de quien la
+            busca, no en el camino de quien solo vino a leer la ficha. */}
+        {onDeleteConversation && (
+          <section className="p-4">
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              className="flex items-center gap-1.5 rounded text-[13px] text-text-3 transition-colors hover:text-danger-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} />
+              Eliminar conversación…
+            </button>
+          </section>
+        )}
       </div>
 
+      {confirmingDelete && onDeleteConversation && (
+        <DeleteConversationDialog
+          contactName={conversation.contact.name}
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={onDeleteConversation}
+        />
+      )}
       {agendando && (
         <NewAppointmentDialog
           prefill={prefillDesdeFicha(conversation.contact, ficha)}

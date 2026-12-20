@@ -34,6 +34,20 @@ type MockMediaInput = {
   caption?: string;
   filename?: string;
   location?: Record<string, unknown>;
+  /** 031 — Las tarjetas de un mensaje `contacts`, con la forma de Meta. */
+  contacts?: Record<string, unknown>[];
+};
+
+/**
+ * #78 — Respuestas de botón con la forma de Meta. `button` es la respuesta a
+ * un botón de plantilla; `interactive` se pasa entero (como el `referral`)
+ * para poder probar `button_reply`, `list_reply` y las formas rotas.
+ */
+type MockButtonInput = {
+  /** 072 — reacción del cliente: el wamid al que reacciona y el emoji ("" = quitar). */
+  reaction?: { messageId: string; emoji: string };
+  button?: { text: string; payload?: string };
+  interactive?: Record<string, unknown>;
 };
 
 const MOCK_BINARY_TYPES = new Set(["image", "video", "audio", "document", "sticker"]);
@@ -41,16 +55,36 @@ const MOCK_BINARY_TYPES = new Set(["image", "video", "audio", "document", "stick
 function applyMockContent(
   message: Record<string, unknown>,
   type: string,
-  input: { text?: string } & MockMediaInput
+  input: { text?: string } & MockMediaInput & MockButtonInput
 ): void {
   if (type === "text") {
     message.text = { body: input.text ?? "hola" };
+  } else if (type === "reaction") {
+    message.reaction = {
+      message_id: input.reaction?.messageId ?? "wamid.mock.desconocido",
+      emoji: input.reaction?.emoji ?? "",
+    };
+  } else if (type === "button") {
+    // Como lo manda Meta: `context` apunta a la plantilla que traía el botón.
+    const text = input.button?.text ?? input.text ?? "Sí";
+    message.context = { from: "5215500000000", id: `wamid.mock.tpl.${nextN()}` };
+    message.button = { payload: input.button?.payload ?? text, text };
+  } else if (type === "interactive") {
+    message.context = { from: "5215500000000", id: `wamid.mock.int.${nextN()}` };
+    message.interactive = input.interactive ?? {
+      type: "button_reply",
+      button_reply: { id: "btn_mock", title: input.text ?? "Sí" },
+    };
   } else if (type === "location") {
     message.location = input.location ?? {
       latitude: 21.019,
       longitude: -101.257,
       name: "Oficina",
     };
+  } else if (type === "contacts") {
+    message.contacts = input.contacts ?? [
+      { name: { formatted_name: "Luis Gómez", first_name: "Luis" } },
+    ];
   } else if (MOCK_BINARY_TYPES.has(type)) {
     const media: Record<string, unknown> = {
       id: input.mediaId ?? `mockmedia_${nextN()}`,
@@ -62,6 +96,21 @@ function applyMockContent(
     message[type] = media;
   }
 }
+
+/** 016 — Campos para simular que el mensaje vino de un anuncio CTWA. */
+type MockReferralInput = {
+  /** Identificador del clic. Sin él no hay nada que reportarle a Meta. */
+  ctwaClid?: string;
+  adHeadline?: string;
+  adSourceId?: string;
+  /**
+   * 018 — El `referral` tal cual lo mandaría Meta. Gana sobre los campos de
+   * arriba y se pasa entero, no campo por campo, para poder probar también las
+   * formas raras (sin `source_id`, cadenas gigantes, tipos equivocados) y la
+   * URL del creativo.
+   */
+  referral?: Record<string, unknown>;
+};
 
 export function buildInboundPayload(input: {
   wabaId: string;
@@ -75,7 +124,17 @@ export function buildInboundPayload(input: {
   text?: string;
   waMessageId?: string;
   timestamp?: number;
-} & MockMediaInput) {
+  /** 039 — `wamid` del mensaje que el cliente cita (va en `context.id`). */
+  replyTo?: string;
+  /**
+   * 074 — Campos crudos del mensaje tal cual los mandaría Meta (`edit`,
+   * `errors` de un `unsupported`, el cuerpo de una encuesta…). Se mezclan al
+   * final, encima de lo demás.
+   */
+  extra?: Record<string, unknown>;
+} & MockMediaInput &
+  MockReferralInput &
+  MockButtonInput) {
   const type = input.type ?? "text";
   const message: Record<string, unknown> = {
     id: input.waMessageId ?? `wamid.mock.in.${nextN()}`,
@@ -85,9 +144,37 @@ export function buildInboundPayload(input: {
   if (input.from) message.from = input.from;
   if (input.fromUserId) message.from_user_id = input.fromUserId;
   applyMockContent(message, type, input);
+  if (input.replyTo) message.context = { from: input.from, id: input.replyTo };
+  if (input.extra) Object.assign(message, input.extra);
+
+  // 016 — El referral solo viaja cuando la conversación nació de un anuncio, y
+  // normalmente solo en el primer mensaje. Se arma igual que el real para que
+  // la ingesta no sepa que habla con un mock.
+  if (input.referral) {
+    message.referral = input.referral;
+  } else if (input.ctwaClid || input.adHeadline || input.adSourceId) {
+    message.referral = {
+      source_type: "ad",
+      source_id: input.adSourceId ?? "1200000000000",
+      source_url: "https://fb.me/anuncio-de-prueba",
+      headline: input.adHeadline ?? "Anuncio de prueba",
+      body: "Escríbenos por WhatsApp",
+      media_type: "image",
+      ...(input.ctwaClid ? { ctwa_clid: input.ctwaClid } : {}),
+    };
+  }
 
   const contactEntry: Record<string, unknown> = {
-    profile: { name: input.name ?? "Cliente" },
+    /**
+     * Sin nombre pedido, el payload va SIN `profile` — como el de Meta.
+     *
+     * Antes se inventaba «Cliente», y eso dejó de ser inofensivo en cuanto el
+     * nombre del contacto pasó a mantenerse al día con el perfil (#51): un
+     * segundo mensaje de la misma persona lo renombraba a «Cliente», que es
+     * algo que Meta no manda nunca. Un mock que inventa datos acaba probando
+     * su propia ficción.
+     */
+    ...(input.name ? { profile: { name: input.name } } : {}),
   };
   if (input.from) contactEntry.wa_id = input.from;
   if (input.fromUserId) contactEntry.user_id = input.fromUserId;
@@ -133,6 +220,8 @@ export function buildEchoPayload(input: {
   timestamp?: number;
   /** Variante defensiva: entregar bajo la clave `messages` en vez de `message_echoes`. */
   useMessagesKey?: boolean;
+  /** 074 — Campos crudos del eco (`edit`…), tal cual los mandaría Meta. */
+  extra?: Record<string, unknown>;
 } & MockMediaInput) {
   const type = input.type ?? "text";
   const message: Record<string, unknown> = {
@@ -143,6 +232,7 @@ export function buildEchoPayload(input: {
     to: input.to,
   };
   applyMockContent(message, type, input);
+  if (input.extra) Object.assign(message, input.extra);
 
   return {
     object: "whatsapp_business_account",

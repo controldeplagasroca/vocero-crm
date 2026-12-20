@@ -1,13 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
+import { BrainStatusCard } from "@/components/agent/brain-status-card";
+import { externalDown, type BrainStatusDto } from "@/lib/brain-status";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  HERRAMIENTAS,
+  ROLES,
+  type ClaveHerramienta,
+} from "@/lib/agent-roles";
 
 type Profile = {
   enabled: boolean;
@@ -16,6 +25,11 @@ type Profile = {
   instructions: string | null;
   escalationRules: string | null;
   greeting: string | null;
+  /** 076 — Horas sin que el equipo escriba para que la IA vuelva sola; null = nunca. */
+  reactivateAfterHours: number | null;
+  /** 034 */
+  role: string;
+  tools: ClaveHerramienta[];
 };
 
 type KbEntry = {
@@ -29,27 +43,50 @@ type KbEntry = {
 export function AgentClient() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [aiConfigured, setAiConfigured] = useState(true);
+  const [aiMensaje, setAiMensaje] = useState<string | null>(null);
   const [entries, setEntries] = useState<KbEntry[]>([]);
   const [kbSize, setKbSize] = useState<{ chars: number; warnAt: number; warning: boolean } | null>(null);
   const [saved, setSaved] = useState(false);
+  // 036 — Por qué no se pudo encender (409 `sin_cerebro`): el mensaje del
+  // servidor, tal cual, junto al interruptor.
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const [agendaEnabled, setAgendaEnabled] = useState(false);
+  // «Quién responde»: se refresca solo, porque la última llamada del cerebro
+  // externo y su /health cambian sin que nadie toque esta pantalla.
+  const [brain, setBrain] = useState<BrainStatusDto | null>(null);
+
+  const loadBrain = useCallback(async () => {
+    const b = await fetch("/api/agent/brain-status")
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    setBrain(b);
+  }, []);
 
   const refetch = useCallback(async () => {
     const [p, kb, size] = await Promise.all([
       fetch("/api/agent/profile").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/kb").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/kb/size").then((r) => (r.ok ? r.json() : null)),
+      loadBrain(),
     ]).catch(() => [null, null, null]);
     if (p) {
       setProfile(p.profile);
       setAiConfigured(p.aiConfigured);
+      setAiMensaje(p.aiMensaje ?? null);
+      setAgendaEnabled(p.agendaEnabled === true);
     }
     if (kb) setEntries(kb.entries);
     if (size) setKbSize(size);
-  }, []);
+  }, [loadBrain]);
 
   useEffect(() => {
     void refetch();
   }, [refetch]);
+
+  useEffect(() => {
+    const id = setInterval(() => void loadBrain(), 30_000);
+    return () => clearInterval(id);
+  }, [loadBrain]);
 
   if (!profile) {
     return (
@@ -59,63 +96,197 @@ export function AgentClient() {
     );
   }
 
-  async function saveProfile(patch: Partial<Profile>) {
-    await fetch("/api/agent/profile", {
-      method: "PUT",
+  async function cargarPreset() {
+    const ok = window.confirm(
+      `Cargar el rol «${ROLES.calificador.etiqueta}» reemplaza las instrucciones y las reglas de escalado, y enciende todas sus herramientas. ¿Continuar?`
+    );
+    if (!ok) return;
+    await fetch("/api/agent/profile/preset", {
+      method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(patch),
+      body: JSON.stringify({ role: "calificador" }),
     }).catch(() => null);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
     void refetch();
   }
 
+  async function saveProfile(patch: Partial<Profile>): Promise<boolean> {
+    const res = await fetch("/api/agent/profile", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const data = (await res?.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      if (patch.enabled !== undefined) {
+        setSwitchError(
+          data?.error?.message ??
+            (patch.enabled ? "No se pudo encender el agente." : "No se pudo apagar el agente.")
+        );
+      }
+      void refetch();
+      return false;
+    }
+    if (patch.enabled !== undefined) setSwitchError(null);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+    void refetch();
+    return true;
+  }
+
+  // 036 — El interruptor solo se enciende con un agente conectado (el
+  // servidor lo exige igual: 409 `sin_cerebro`). Apagarlo se puede siempre:
+  // un perfil que quedó encendido sin cerebro no debe quedarse atrapado.
+  const brainConnected = brain?.dispatch.active === true;
+  const switchDisabled = !profile.enabled && brain !== null && !brainConnected;
+
+  // 036 — Sin llave de IA el agente conectado no tiene con qué pensar (piensa
+  // por el CRM, `/api/bot/llm`). Sin agente conectado no hace falta pedirla:
+  // la bandeja manual no la usa. Con el agente caído ya lo dice la tarjeta.
+  const aiCallout =
+    !aiConfigured && brainConnected && brain && !externalDown(brain);
+
   return (
     <div className="h-full overflow-y-auto">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-6 sm:py-4">
-        <h2 className="font-semibold">Agente de IA</h2>
+        <h2 className="text-[17px] font-bold tracking-tight">Agente de IA</h2>
         <div className="flex items-center gap-3">
           {saved && <span className="text-xs text-primary">Guardado ✓</span>}
           <span className="text-sm text-muted-foreground">
             {profile.enabled ? "Encendido" : "Apagado"}
           </span>
-          <button
-            role="switch"
-            aria-checked={profile.enabled}
-            aria-label="Agente encendido"
-            disabled={!aiConfigured}
-            onClick={() => void saveProfile({ enabled: !profile.enabled })}
-            className={`relative h-6 w-11 rounded-full transition-colors disabled:opacity-40 ${
-              profile.enabled ? "bg-primary" : "bg-secondary"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-knob transition-transform ${
-                profile.enabled ? "translate-x-5" : "translate-x-0.5"
-              }`}
-            />
-          </button>
+          {/* El interruptor compartido (#53): el pomo propio de aquí era
+              `absolute` sin `left`, arrancaba del centro de la pista y
+              encendido quedaba afuera. */}
+          {/* Encender exige IA; APAGAR se puede siempre. Con la llave pausada
+              (#85) el agente sigue «encendido» sin poder pensar, y un
+              interruptor bloqueado dejaría al dueño sin forma de callarlo. */}
+          <Switch
+            checked={profile.enabled}
+            disabled={switchDisabled}
+            label="Agente encendido"
+            onCheckedChange={(enabled) => void saveProfile({ enabled })}
+          />
         </div>
+        {(switchError || switchDisabled) && (
+          <p
+            role={switchError ? "alert" : undefined}
+            className={
+              switchError
+                ? "w-full text-right text-xs text-danger-text"
+                : "w-full text-right text-xs text-muted-foreground"
+            }
+          >
+            {switchError ?? "Se enciende cuando conectes tu agente."}
+          </p>
+        )}
       </header>
 
-      {!aiConfigured && (
+      {brain && (
+        <div className="mx-4 mt-4 sm:mx-6 sm:mt-6">
+          <BrainStatusCard status={brain} />
+        </div>
+      )}
+
+      {aiCallout && (
         <div className="mx-4 mt-4 rounded-lg border border-brand-soft bg-brand-tint p-5 text-center sm:mx-6 sm:mt-6 sm:p-6">
           <Sparkles className="mx-auto mb-2 h-8 w-8 text-primary" />
-          <p className="font-medium">Configura tu proveedor de IA para activar el agente</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-            Agrega <code className="rounded bg-secondary px-1">OPENROUTER_API_TOKEN</code> y{" "}
-            <code className="rounded bg-secondary px-1">OPENROUTER_MODEL</code> a las variables
-            de entorno de la instancia y reiníciala. Mientras tanto puedes dejar listo el
-            comportamiento y el conocimiento aquí abajo.
+          <p className="font-medium">
+            {aiMensaje ? "Tu agente no puede pensar" : "Tu agente no tiene con qué pensar"}
           </p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+            {aiMensaje ??
+              "Piensa a través del CRM con la llave de Ajustes → IA: elige el proveedor, el modelo y pega tu llave, sin reiniciar nada."}{" "}
+            (Si tu agente usa su propia llave, puedes ignorar este aviso.)
+          </p>
+          <Link
+            href="/settings/ai"
+            className="mt-3 inline-block text-sm font-medium text-brand-text underline underline-offset-2"
+          >
+            Ir a Ajustes → IA →
+          </Link>
         </div>
       )}
 
       <div className="grid gap-4 p-4 sm:gap-6 sm:p-6 lg:grid-cols-2">
+        <RolSection
+          profile={profile}
+          agendaEnabled={agendaEnabled}
+          onTools={(tools) => void saveProfile({ tools })}
+          onPreset={() => void cargarPreset()}
+        />
         <ProfileSection profile={profile} onSave={saveProfile} />
         <KbSection entries={entries} kbSize={kbSize} onChanged={() => void refetch()} />
       </div>
     </div>
+  );
+}
+
+/**
+ * 034 — El rol y sus herramientas. Las respeta el agente conectado (Nea); el
+ * CRM se las entrega en su perfil (`/api/bot/profile`).
+ */
+function RolSection({
+  profile,
+  agendaEnabled,
+  onTools,
+  onPreset,
+}: {
+  profile: Profile;
+  agendaEnabled: boolean;
+  onTools: (tools: ClaveHerramienta[]) => void;
+  onPreset: () => void;
+}) {
+  const rol = ROLES[profile.role as keyof typeof ROLES] ?? ROLES.calificador;
+  const visibles = HERRAMIENTAS.filter((h) => !h.agenda || agendaEnabled);
+  const encendida = (clave: ClaveHerramienta) => profile.tools.includes(clave);
+  function cambiar(clave: ClaveHerramienta, on: boolean) {
+    const siguiente = on
+      ? [...profile.tools, clave]
+      : profile.tools.filter((t) => t !== clave);
+    onTools(siguiente);
+  }
+
+  return (
+    <Card className="lg:col-span-2">
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <CardTitle>
+              Rol: {rol.etiqueta}
+            </CardTitle>
+            <CardDescription>{rol.descripcion}</CardDescription>
+          </div>
+          <Button variant="outline" size="sm" onClick={onPreset}>
+            Cargar el rol {rol.etiqueta}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {visibles.map((h) => (
+            <li key={h.clave} className="flex items-start justify-between gap-3 rounded-md border p-3">
+              <div>
+                <p className="text-sm font-medium">{h.etiqueta}</p>
+                <p className="text-xs text-muted-foreground">{h.descripcion}</p>
+              </div>
+              <Switch
+                checked={h.fija ? true : encendida(h.clave)}
+                disabled={h.fija === true}
+                label={h.etiqueta}
+                onCheckedChange={(on) => cambiar(h.clave, on)}
+              />
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          El agente toma los cambios en unos minutos, sin redesplegar nada.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -124,7 +295,7 @@ function ProfileSection({
   onSave,
 }: {
   profile: Profile;
-  onSave: (patch: Partial<Profile>) => Promise<void>;
+  onSave: (patch: Partial<Profile>) => Promise<boolean>;
 }) {
   const [form, setForm] = useState(profile);
   useEffect(() => setForm(profile), [profile]);
@@ -184,7 +355,58 @@ function ProfileSection({
             onChange={(e) => setForm({ ...form, greeting: e.target.value })}
           />
         </div>
-        <Button onClick={() => void onSave(form)}>Guardar comportamiento</Button>
+        <div className="space-y-1.5">
+          <Label htmlFor="agent-reactivate">Cuándo vuelve la IA</Label>
+          <p className="text-[12px] text-text-3">
+            Cuando tu equipo contesta o el agente pasa la conversación a una persona, la IA se
+            pausa en ese chat. Si el cliente vuelve a escribir y nadie del equipo le ha escrito en
+            estas horas, la IA retoma sola.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span>Devolver la conversación a la IA si el equipo no escribe en</span>
+            <Input
+              id="agent-reactivate"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={720}
+              className="h-8 w-20"
+              placeholder="—"
+              value={form.reactivateAfterHours ?? ""}
+              onChange={(e) => {
+                const v = e.target.value.trim();
+                const n = Number(v);
+                setForm({
+                  ...form,
+                  reactivateAfterHours: v === "" || !Number.isFinite(n) ? null : Math.trunc(n),
+                });
+              }}
+            />
+            <span>horas</span>
+          </div>
+          <p className="text-[12px] text-text-3">
+            Vacío = nunca: la conversación sigue con tu equipo hasta que reactives la IA a mano.
+          </p>
+        </div>
+        <Button
+          onClick={() => {
+            // 034 — Solo lo de esta tarjeta: el formulario guarda una copia
+            // del perfil de cuando se abrió, y mandarla entera pisaría las
+            // herramientas cambiadas después en la tarjeta del rol.
+            const { name, tone, instructions, escalationRules, greeting, reactivateAfterHours } =
+              form;
+            void onSave({
+              name,
+              tone,
+              instructions,
+              escalationRules,
+              greeting,
+              reactivateAfterHours,
+            });
+          }}
+        >
+          Guardar comportamiento
+        </Button>
       </CardContent>
     </Card>
   );

@@ -9,6 +9,83 @@ import { JUDGE_MARKER } from "@/server/ai/prompts";
 
 type InMessage = { role: string; content: string };
 
+/**
+ * Sufijos de la llave que el mock rechaza, con el código que daría el
+ * proveedor real: `-invalid` → 401 (llave rechazada) y `-sin-saldo` → 402.
+ * Es lo que permite ejercitar la pausa de Ajustes → IA en el self-test sin
+ * un proveedor de verdad. Cualquier otra llave se acepta.
+ */
+export function aiMockAuthFailure(
+  authorization: string | null
+): { status: 401 | 402; body: { error: { message: string } } } | null {
+  const token = (authorization ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (token.endsWith("-invalid")) {
+    return { status: 401, body: { error: { message: "Invalid API key (mock)" } } };
+  }
+  if (token.endsWith("-sin-saldo")) {
+    return {
+      status: 402,
+      body: { error: { message: "Insufficient credits (mock)" } },
+    };
+  }
+  return null;
+}
+
+/** La lista de `GET /v1/models` del mock: suficiente para «Traer modelos». */
+export function aiMockModels(): { id: string; name: string }[] {
+  return [
+    { id: "mock/agente", name: "Modelo de prueba (agente)" },
+    { id: "mock/juez", name: "Modelo de prueba (juez)" },
+  ];
+}
+
+/**
+ * 025 — Lo que el guion necesita para probar el turno del agente incluido.
+ *
+ * `demoraMs` hace que el modelo «piense»: es lo que deja meter un mensaje con
+ * el turno en curso. Y se guarda lo que se le preguntó, porque la respuesta
+ * sola no dice en qué ORDEN leyó la conversación — y ese orden es justo lo que
+ * decide si atiende el mensaje que entró mientras pensaba.
+ */
+type Peticion = { at: string; mensajes: InMessage[] };
+type EstadoIa = { demoraMs: number; peticiones: Peticion[] };
+
+const globalForIa = globalThis as unknown as { __voceroAiMock?: EstadoIa };
+
+function estadoIa(): EstadoIa {
+  globalForIa.__voceroAiMock ??= { demoraMs: 0, peticiones: [] };
+  return globalForIa.__voceroAiMock;
+}
+
+/** Consulta o configura el mock: `?demoraMs=3000`, `?reset=1`. */
+export function aiMockEstado(params: URLSearchParams): EstadoIa {
+  const e = estadoIa();
+  const demoraMs = params.get("demoraMs");
+  if (demoraMs !== null) {
+    e.demoraMs = Math.min(Math.max(Number(demoraMs) || 0, 0), 60_000);
+  }
+  if (params.get("reset") === "1") e.peticiones = [];
+  return e;
+}
+
+/**
+ * Anota la petición y espera lo configurado. El juez del Laboratorio no se
+ * anota ni se demora: lo que se observa es la charla con el cliente.
+ */
+export async function aiMockRegistrar(messages: InMessage[]): Promise<void> {
+  if (messages.some((m) => m.role === "system" && m.content.includes(JUDGE_MARKER))) {
+    return;
+  }
+  const e = estadoIa();
+  // Sin el prompt de sistema: es largo, y lo que se comprueba es la charla.
+  e.peticiones.push({
+    at: new Date().toISOString(),
+    mensajes: messages.filter((m) => m.role !== "system"),
+  });
+  if (e.peticiones.length > 50) e.peticiones.shift();
+  if (e.demoraMs > 0) await new Promise((r) => setTimeout(r, e.demoraMs));
+}
+
 export function aiMockCompletion(messages: InMessage[]): string {
   const system = messages.find((m) => m.role === "system")?.content ?? "";
   const lastUser =
@@ -43,30 +120,7 @@ export function aiMockCompletion(messages: InMessage[]): string {
     return JSON.stringify({ veredicto: "verde", hallazgos: [] });
   }
 
-  const text = lastUser.toLowerCase();
-
-  // Persona pide_humano (el regex de respaldo captura la frase canónica; esta
-  // rama cubre variantes que llegan al modelo).
-  if (text.includes("humano") || text.includes("asesor")) {
-    return JSON.stringify({ action: "handoff", reason: "cliente" });
-  }
-
-  // Intención de compra → mover a Interesado.
-  if (
-    text.includes("lo compro") ||
-    text.includes("quiero comprar") ||
-    text.includes("me lo llevo")
-  ) {
-    return JSON.stringify({
-      action: "move_stage",
-      stage: "Interesado",
-      reply: "¡Excelente! Te aparto el producto y un compañero te confirma el pago.",
-    });
-  }
-
-  const eco = lastUser.slice(0, 80);
-  return JSON.stringify({
-    action: "reply",
-    text: `Respuesta de prueba sobre: ${eco}`,
-  });
+  // 036 — Lo demás es un cerebro pensando por `/api/bot/llm`: texto de eco,
+  // determinista. El agente que contestaba con acciones JSON ya no existe.
+  return `Respuesta de prueba sobre: ${lastUser.slice(0, 80)}`;
 }

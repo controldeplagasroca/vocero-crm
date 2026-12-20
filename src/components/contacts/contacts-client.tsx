@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation";
 import {
   Archive,
   ArchiveRestore,
+  BotOff,
   Gift,
   MapPin,
   MessageSquareText,
   Search,
   Send,
+  Upload,
   UserPlus,
+  Users,
 } from "lucide-react";
 import type { ContactDto } from "@/lib/types";
 import { formatPhone } from "@/lib/utils";
@@ -19,11 +22,13 @@ import { DIRECCION_FICHA_KEY } from "@/lib/ficha";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SOURCE_LABELS } from "@/server/contact-source";
 import { priorityRank } from "@/server/leads/priority";
 import { PriorityBadge } from "@/components/pipeline/priority-picker";
+import { ImportContactsDialog } from "./import-contacts-dialog";
 import { NewContactDialog } from "./new-contact-dialog";
 import { StartConversation } from "./start-conversation";
 import { SendPromotionDialog } from "./send-promotion-dialog";
@@ -37,6 +42,7 @@ export function ContactsClient() {
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<ContactDto | null>(null);
   const [creando, setCreando] = useState(false);
+  const [importando, setImportando] = useState(false);
   const [escribiendo, setEscribiendo] = useState<ContactDto | null>(null);
   const [promocionando, setPromocionando] = useState(false);
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
@@ -113,10 +119,14 @@ export function ContactsClient() {
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:gap-4 sm:px-6 sm:py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="font-semibold">Contactos</h2>
+          <h2 className="text-[17px] font-bold tracking-tight">Contactos</h2>
           <Button size="sm" onClick={() => setCreando(true)}>
             <UserPlus className="mr-1.5 h-4 w-4" strokeWidth={1.8} />
             Nuevo contacto
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setImportando(true)}>
+            <Upload className="mr-1.5 h-4 w-4" strokeWidth={1.8} />
+            Importar
           </Button>
           <Button
             size="sm"
@@ -182,27 +192,28 @@ export function ContactsClient() {
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         {contacts.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-            {query.trim() || stage !== "all" ? (
-              <>
-                <p className="text-sm font-medium">Sin resultados</p>
-                <p className="max-w-sm text-xs text-muted-foreground">
+          query.trim() || stage !== "all" ? (
+            <EmptyState
+              icon={Search}
+              className="h-full"
+              title="Sin resultados"
+              description={
+                <>
                   Nadie coincide con
                   {query.trim() ? ` «${query.trim()}»` : ""}
                   {query.trim() && stage !== "all" ? " en" : ""}
                   {stage !== "all" ? ` la etapa «${stage}»` : ""}.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-sm font-medium">Sin contactos</p>
-                <p className="max-w-sm text-xs text-muted-foreground">
-                  Cada persona que escriba a tu WhatsApp quedará registrada aquí
-                  automáticamente.
-                </p>
-              </>
-            )}
-          </div>
+                </>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={Users}
+              className="h-full"
+              title="Sin contactos"
+              description="Cada persona que escriba a tu WhatsApp quedará registrada aquí automáticamente."
+            />
+          )
         ) : (
           <ul className="space-y-2">
             {contacts.map((c) => (
@@ -232,6 +243,15 @@ export function ContactsClient() {
                     )}
                     {c.archivedAt && (
                       <Badge variant="secondary">Archivado</Badge>
+                    )}
+                    {c.aiPaused && (
+                      <Badge
+                        variant="warning"
+                        title="El agente no le responde a este contacto: lo atiendes tú"
+                      >
+                        <BotOff className="mr-1 h-3 w-3" strokeWidth={1.8} />
+                        Sin agente
+                      </Badge>
                     )}
                     {/* Solo la fuente que alguien capturó: presentar una
                         deducción como dato la volvería un número inventado en
@@ -315,7 +335,7 @@ export function ContactsClient() {
           aria-modal="true"
           aria-label="Escribir primero"
         >
-          <div className="w-full max-w-md rounded-lg border bg-card p-4 shadow-pop">
+          <div className="w-full max-w-md rounded-lg border bg-popover p-4 shadow-pop">
             <div className="mb-3 flex items-baseline justify-between gap-2">
               <h3 className="font-semibold">
                 Escribir a {escribiendo.name}
@@ -338,6 +358,12 @@ export function ContactsClient() {
         </div>
       )}
 
+      {importando && (
+        <ImportContactsDialog
+          onClose={() => setImportando(false)}
+          onImported={() => void refetch()}
+        />
+      )}
       {promocionando && (
         <SendPromotionDialog
           contactIds={[...seleccion]}
@@ -373,11 +399,13 @@ function EditDialog({
   onSave: (patch: {
     name: string;
     notes: string;
+    aiPaused?: boolean;
     ficha?: Record<string, string | null>;
   }) => Promise<void>;
 }) {
   const [name, setName] = useState(contact.name);
   const [notes, setNotes] = useState(contact.notes ?? "");
+  const [aiPaused, setAiPaused] = useState(contact.aiPaused ?? false);
   const direccionActual = contact.ficha?.[DIRECCION_FICHA_KEY];
   const [address, setAddress] = useState(
     typeof direccionActual === "string" ? direccionActual : ""
@@ -389,7 +417,7 @@ function EditDialog({
       onClick={onClose}
     >
       <div
-        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-lg border bg-card p-5 shadow-xl"
+        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-lg border bg-popover p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="mb-4 font-semibold">Editar contacto</h3>
@@ -426,6 +454,21 @@ function EditDialog({
               onChange={(e) => setNotes(e.target.value)}
             />
           </div>
+          {/* 027 */}
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={aiPaused}
+              onChange={(e) => setAiPaused(e.target.checked)}
+              className="mt-0.5 accent-primary"
+            />
+            <span>
+              El agente no le responde
+              <span className="block text-[11px] text-text-3">
+                Sus mensajes llegan a la Bandeja y los atiendes tú.
+              </span>
+            </span>
+          </label>
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
@@ -437,6 +480,9 @@ function EditDialog({
               void onSave({
                 name: name.trim(),
                 notes,
+                // Solo si cambió: mandarlo siempre reescribiría el interruptor
+                // de la Bandeja cada vez que alguien corrige un nombre.
+                ...(aiPaused !== (contact.aiPaused ?? false) ? { aiPaused } : {}),
                 ficha: { [DIRECCION_FICHA_KEY]: address.trim() || null },
               })
             }

@@ -71,11 +71,16 @@ export const POST = async (req: Request) => {
       name: body.data.name,
       phone,
       waIdentity: phone,
+      channel: "whatsapp",
       notes: body.data.notes ?? null,
       source: body.data.source ?? "organico",
     })
     .onConflictDoNothing({
-      target: [schema.contact.organizationId, schema.contact.waIdentity],
+      target: [
+        schema.contact.organizationId,
+        schema.contact.channel,
+        schema.contact.waIdentity,
+      ],
     })
     .returning();
 
@@ -90,6 +95,7 @@ export const POST = async (req: Request) => {
         scoped(
           schema.contact.organizationId,
           organizationId,
+          eq(schema.contact.channel, "whatsapp"),
           eq(schema.contact.waIdentity, phone)
         )
       )

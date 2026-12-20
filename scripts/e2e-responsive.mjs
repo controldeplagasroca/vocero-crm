@@ -8,7 +8,11 @@
  *  - el panel de detalles flota sobre el hilo en vez de robarle ancho;
  *  - ninguna pantalla recorta contenido a lo ancho (main no desborda);
  *  - los campos de texto miden ≥16px (si no, iOS hace zoom y descuadra todo);
- *  - en escritorio NADA de lo anterior cambia (el lateral sigue fijo).
+ *  - en escritorio NADA de lo anterior cambia (el lateral sigue fijo);
+ *  - la barra lateral es azul marino también con el tema claro, y el pomo de
+ *    los interruptores queda dentro de su pista, encendido y apagado (#53);
+ *  - con el tema oscuro la barra sigue más oscura que la página, lo que flota
+ *    se despega y la franja del teléfono es la misma pieza que la barra (R8).
  *
  * Uso: node scripts/e2e-responsive.mjs
  * Requiere: app corriendo (pnpm dev) con WA_MOCK_ENABLED=true y Playwright.
@@ -49,6 +53,7 @@ const RUTAS = [
   "/inbox",
   "/pipeline",
   "/contacts",
+  "/results",
   "/agent",
   "/lab",
   "/settings/whatsapp",
@@ -68,15 +73,15 @@ console.log("== Setup ==");
 let r = await req.post(`${BASE}/api/auth/sign-up/email`, {
   headers: { origin: BASE },
   data: {
-    email: "e2e@vocero.test",
-    password: "password-e2e-123",
+    email: process.env.E2E_EMAIL ?? "e2e@vocero.test",
+    password: process.env.E2E_PASSWORD ?? "password-e2e-123",
     name: "Operador E2E",
   },
 });
 if (!r.ok())
   r = await req.post(`${BASE}/api/auth/sign-in/email`, {
     headers: { origin: BASE },
-    data: { email: "e2e@vocero.test", password: "password-e2e-123" },
+    data: { email: process.env.E2E_EMAIL ?? "e2e@vocero.test", password: process.env.E2E_PASSWORD ?? "password-e2e-123" },
   });
 ok("login", r.ok());
 await req.put(`${BASE}/api/settings/whatsapp`, {
@@ -295,25 +300,198 @@ ok(
 );
 const medirColumnas = () =>
   desk.evaluate(() => {
-    const aside = document.querySelector("aside");
+    // 061 — En escritorio el menú es el riel de iconos (una tarjeta).
+    const riel = document.querySelector('nav[aria-label="Secciones"].tarjeta');
     const secs = [...document.querySelectorAll("main > div > section")];
     return {
-      aside: aside ? Math.round(aside.getBoundingClientRect().width) : 0,
+      aside: riel ? Math.round(riel.getBoundingClientRect().width) : 0,
       secs: secs.map((s) => Math.round(s.getBoundingClientRect().width)),
     };
   });
 // El panel abre con transición de 220 ms: medir apenas aparece el compositor
 // atraparía un ancho a medio camino.
 const columnasOk = (t) =>
-  t.aside === 224 && t.secs[0] === 360 && t.secs.at(-1) === 320;
+  t.aside === 76 && t.secs[0] === 340 && t.secs.at(-1) === 320;
 await until(async () => columnasOk(await medirColumnas()), 8000);
 const tres = await medirColumnas();
 ok(
-  "escritorio conserva lateral 224px + lista 360px + hilo + detalles 320px",
+  "escritorio: riel 76px + lista 340px + hilo + detalles 320px",
   columnasOk(tres),
   JSON.stringify(tres)
 );
 await desk.screenshot({ path: `${SHOTS}/desktop-inbox.png` });
+
+console.log("\n== 7. Barra bicolor e interruptores (#53) ==");
+// Luminancia relativa (WCAG) de un `rgb(...)` calculado: se afirma que la
+// barra es OSCURA y la página CLARA, no un hex concreto que un ajuste de
+// tokens cambiaría.
+const luminancia = (rgb) => {
+  const [r, g, b] = (rgb.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((v) => {
+    const c = Number(v) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+// El contexto no manda la cookie de tema: la página está en claro.
+// 061 — Ya no hay barra azul marino: el riel es una tarjeta clara y la
+// entrada activa va rellena con la tinta del tema.
+const barra = await desk.evaluate(() => {
+  const riel = document.querySelector('nav[aria-label="Secciones"].tarjeta');
+  const activa = riel?.querySelector('[aria-current="page"]');
+  return {
+    tema: document.documentElement.dataset.theme,
+    fondo: riel ? getComputedStyle(riel).backgroundColor : "",
+    activa: activa ? getComputedStyle(activa).backgroundColor : "",
+    icono: activa ? getComputedStyle(activa).color : "",
+  };
+});
+ok(
+  "con el tema claro, el riel es una tarjeta clara y la activa va en tinta oscura",
+  barra.tema === "light" &&
+    luminancia(barra.fondo) > 0.8 &&
+    luminancia(barra.activa) < 0.05 &&
+    luminancia(barra.icono) > 0.6,
+  JSON.stringify(barra)
+);
+
+/** Dónde queda el pomo respecto a su pista (px). */
+const medirInterruptor = (page, nombre) =>
+  page.evaluate((label) => {
+    const pista = document.querySelector(`[role="switch"][aria-label="${label}"]`);
+    const pomo = pista?.querySelector("span");
+    if (!pista || !pomo) return null;
+    const p = pista.getBoundingClientRect();
+    const k = pomo.getBoundingClientRect();
+    const r = (n) => Math.round(n * 10) / 10;
+    return {
+      on: pista.getAttribute("aria-checked") === "true",
+      izq: r(k.left - p.left),
+      der: r(p.right - k.right),
+      arriba: r(k.top - p.top),
+      abajo: r(p.bottom - k.bottom),
+    };
+  }, nombre);
+// Dentro de la pista por los cuatro lados, y pegado al extremo de su estado.
+// El pomo que arrancaba del centro (#53) tenía `izq` ≈ 12 apagado y `der` < 0
+// encendido.
+const pomoEnSuSitio = (m) =>
+  m !== null &&
+  m.izq >= 0 && m.der >= 0 && m.arriba >= 0 && m.abajo >= 0 &&
+  (m.on ? m.der <= 3 : m.izq <= 3);
+
+async function probarInterruptor(page, nombre) {
+  const sw = page.locator(`[role="switch"][aria-label="${nombre}"]`);
+  await sw.waitFor({ timeout: 20000 });
+  const revisar = async (cuando) => {
+    // La transición dura 150 ms: se espera a que el pomo llegue.
+    const bien = await until(async () => pomoEnSuSitio(await medirInterruptor(page, nombre)), 3000);
+    const m = await medirInterruptor(page, nombre);
+    ok(
+      `«${nombre}» ${m?.on ? "encendido" : "apagado"} (${cuando}): el pomo queda dentro, en su extremo`,
+      bien,
+      JSON.stringify(m)
+    );
+    return m?.on;
+  };
+  const inicial = await revisar("al cargar");
+  if (await sw.isDisabled()) {
+    // El del Agente sin OPENROUTER_API_TOKEN: atenuado y sin reaccionar, a
+    // propósito. Se mide, pero no hay nada que alternar.
+    console.log(`  · «${nombre}» deshabilitado (sin proveedor de IA): solo se mide`);
+    return;
+  }
+  await sw.click();
+  ok(
+    `«${nombre}»: un clic lo cambia`,
+    await until(async () => (await medirInterruptor(page, nombre))?.on === !inicial, 15000)
+  );
+  await revisar("tras el clic");
+  // De vuelta como estaba, y con el teclado: es un <button>, Espacio lo opera.
+  await sw.focus();
+  await page.keyboard.press("Space");
+  ok(
+    `«${nombre}»: con el teclado vuelve a como estaba`,
+    await until(async () => (await medirInterruptor(page, nombre))?.on === inicial, 15000)
+  );
+}
+
+// Estado conocido para la conversación: IA activa y sin traspaso pendiente.
+const convResp = (await (await req.get(`${BASE}/api/conversations`)).json())
+  .conversations.find((c) => c.contact.name === NAME);
+await req.patch(`${BASE}/api/conversations/${convResp?.id}`, {
+  data: { reactivate: true, aiEnabled: true },
+});
+await desk.goto(`${BASE}/inbox`);
+await desk.getByText(NAME).first().click();
+await probarInterruptor(desk, "IA en esta conversación");
+
+await desk.goto(`${BASE}/agent`, { waitUntil: "domcontentloaded" });
+await probarInterruptor(desk, "Agente encendido");
+await desk.screenshot({ path: `${SHOTS}/desktop-agente.png` });
+
+console.log("\n== 8. Tema oscuro: el bicolor no desaparece (R8) ==");
+// Mismo criterio que la barra en claro: luminancias medidas en el navegador,
+// no un hex. Con el tema oscuro de antes, barra y página quedaban a 1.04:1.
+const contraste = (a, b) => {
+  const [x, y] = [luminancia(a), luminancia(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+await ctx.addCookies([{ name: "vocero-theme", value: "dark", url: BASE }]);
+await desk.goto(`${BASE}/contacts`, { waitUntil: "domcontentloaded" });
+const nuevo = desk.getByRole("button", { name: /Nuevo contacto/ });
+const dialogo = desk.locator('[role="dialog"][aria-label="Nuevo contacto"]');
+// Un clic antes de hidratar se pierde: reintenta hasta que aparezca.
+await until(async () => {
+  await nuevo.click();
+  return dialogo.isVisible();
+}, 20000);
+const oscuro = await desk.evaluate(() => {
+  const dlg = document.querySelector('[role="dialog"][aria-label="Nuevo contacto"]');
+  // 061 — Lo que se compara es la tarjeta contra el marco que asoma entre ellas.
+  const marco = getComputedStyle(document.documentElement).getPropertyValue("--marco-2").trim();
+  const prueba = document.createElement("span");
+  prueba.style.color = marco;
+  document.body.appendChild(prueba);
+  const marcoRgb = getComputedStyle(prueba).color;
+  prueba.remove();
+  return {
+    tema: document.documentElement.dataset.theme,
+    barra: marcoRgb,
+    pagina: getComputedStyle(document.body).backgroundColor,
+    dialogo: dlg ? getComputedStyle(dlg).backgroundColor : "",
+  };
+});
+ok(
+  // El mismo piso que vigila tests/unit/contraste-temas.test.ts (061).
+  "en oscuro, el marco es más oscuro que las tarjetas (≥ 1.15:1)",
+  oscuro.tema === "dark" &&
+    luminancia(oscuro.barra) < luminancia(oscuro.pagina) &&
+    contraste(oscuro.barra, oscuro.pagina) >= 1.15,
+  JSON.stringify(oscuro)
+);
+ok(
+  "en oscuro, el diálogo flota un escalón arriba de la página",
+  luminancia(oscuro.dialogo) > luminancia(oscuro.pagina),
+  JSON.stringify(oscuro)
+);
+await desk.keyboard.press("Escape");
+await desk.setViewportSize(PHONE);
+await desk.goto(`${BASE}/inbox`, { waitUntil: "domcontentloaded" });
+await desk.getByRole("button", { name: "Abrir el menú" }).waitFor({ timeout: 20000 });
+const franja = await desk.evaluate(() => {
+  const aside = document.querySelector("aside");
+  const barra = document.querySelector("main")?.previousElementSibling;
+  return {
+    barra: barra ? getComputedStyle(barra).backgroundColor : "",
+    lateral: aside ? getComputedStyle(aside).backgroundColor : "",
+  };
+});
+ok(
+  "en el teléfono, la franja de arriba es la misma pieza que la barra",
+  franja.barra !== "" && franja.barra === franja.lateral,
+  JSON.stringify(franja)
+);
+await desk.screenshot({ path: `${SHOTS}/phone-inbox-oscuro.png` });
 
 console.log(
   failures === 0
