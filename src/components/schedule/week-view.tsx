@@ -94,7 +94,9 @@ export function WeekView({
                       onClick={() => onSelectEvent(ev)}
                       className={cn(
                         "absolute left-0.5 right-0.5 overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-[11px] leading-tight shadow-sm transition-opacity hover:opacity-90",
-                        ev.technicianIds.length > 0
+                        ev.kind === "recordatorio"
+                          ? "border-dashed border-warning-soft bg-card text-warning-text"
+                          : ev.technicianIds.length > 0
                           ? "border-transparent bg-brand text-brand-fg"
                           : "border-warning-soft bg-warning-tint text-warning-text"
                       )}
@@ -104,7 +106,11 @@ export function WeekView({
                         {timeLabel(start)} · {ev.title}
                       </p>
                       {techLabel && <p className="truncate opacity-90">{techLabel}</p>}
-                      {!techLabel && <p className="truncate opacity-90">Sin técnico</p>}
+                      {!techLabel && (
+                        <p className="truncate opacity-90">
+                          {ev.kind === "recordatorio" ? "Recordatorio" : "Sin técnico"}
+                        </p>
+                      )}
                     </button>
                   );
                 })}

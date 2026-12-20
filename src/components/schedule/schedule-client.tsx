@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CalendarClock, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NewAppointmentDialog } from "@/components/schedule/new-appointment-dialog";
+import { prefillDesdeRecordatorio } from "@/lib/cita-prefill";
 import { RescheduleDialog } from "@/components/schedule/reschedule-dialog";
 import { EventDetailDialog, type EventDto } from "@/components/schedule/event-detail-dialog";
 import { WeekView } from "@/components/schedule/week-view";
@@ -29,6 +30,7 @@ export function ScheduleClient() {
   const [showNew, setShowNew] = useState(false);
   const [rescheduling, setRescheduling] = useState<EventDto | null>(null);
   const [viewing, setViewing] = useState<EventDto | null>(null);
+  const [converting, setConverting] = useState<EventDto | null>(null);
 
   async function refetch() {
     setError(null);
@@ -56,8 +58,11 @@ export function ScheduleClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, anchor]);
 
-  async function cancelar(id: string) {
-    if (!confirm("¿Cancelar esta cita? Se borra del calendario compartido con Nea.")) return;
+  async function cancelar(id: string, esRecordatorio = false) {
+    const pregunta = esRecordatorio
+      ? "¿Eliminar este recordatorio?"
+      : "¿Cancelar esta cita? Se borra del calendario compartido con Nea.";
+    if (!confirm(pregunta)) return;
     const res = await fetch(`/api/schedule/events/${id}`, { method: "DELETE" }).catch(
       () => null
     );
@@ -194,7 +199,11 @@ export function ScheduleClient() {
             setRescheduling(viewing);
             setViewing(null);
           }}
-          onCancel={() => void cancelar(viewing.id)}
+          onCancel={() => void cancelar(viewing.id, viewing.kind === "recordatorio")}
+          onConvert={() => {
+            setConverting(viewing);
+            setViewing(null);
+          }}
           onAssigned={(updated) => {
             setViewing(updated);
             setEvents((prev) => prev?.map((e) => (e.id === updated.id ? updated : e)) ?? prev);
@@ -202,6 +211,22 @@ export function ScheduleClient() {
         />
       )}
 
+      {converting && (
+        <NewAppointmentDialog
+          prefill={prefillDesdeRecordatorio(converting)}
+          onClose={() => setConverting(null)}
+          onCreated={async () => {
+            const id = converting.id;
+            setConverting(null);
+            // La cita ya existe; el recordatorio sobra.
+            const res = await fetch(`/api/schedule/events/${id}`, { method: "DELETE" }).catch(
+              () => null
+            );
+            if (!res?.ok) setError("La cita quedó agendada, pero no pude borrar el recordatorio");
+            void refetch();
+          }}
+        />
+      )}
       {rescheduling && (
         <RescheduleDialog
           event={rescheduling}
