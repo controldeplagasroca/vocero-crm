@@ -57,6 +57,7 @@ const prefixes = {
   // recordatorios de servicio (fork ROCA)
   reminderLog: "rem",
   technician: "tech",
+  serviceStatus: "svc",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

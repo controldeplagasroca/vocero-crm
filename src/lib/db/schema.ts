@@ -1,6 +1,7 @@
 import {
   boolean,
   check,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -1761,4 +1762,34 @@ export const technician = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [index("technician_org_active_idx").on(t.organizationId, t.active)]
+);
+
+/**
+ * Fork ROCA — Cómo va cada servicio del día (Trabajo → Servicios). Lo reporta el
+ * técnico por WhatsApp («voy en camino», «llegué», «terminé», «no se pudo») y Nea
+ * lo pasa por POST /api/bot/servicios/estado; también se puede marcar a mano.
+ * La cita sigue viviendo en Google Calendar: aquí solo su estado, por `event_id`.
+ * Estados monotónicos: en_ruta → en_curso → completado | no_realizado.
+ */
+export const serviceStatus = pgTable(
+  "service_status",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    eventId: text("event_id").notNull(),
+    status: text("status", {
+      enum: ["en_ruta", "en_curso", "completado", "no_realizado"],
+    }).notNull(),
+    technicianName: text("technician_name"),
+    enRutaAt: timestamp("en_ruta_at"),
+    llegadaAt: timestamp("llegada_at"),
+    terminadoAt: timestamp("terminado_at"),
+    /** Dónde estaba el técnico al llegar, si mandó su ubicación. */
+    lat: doublePrecision("lat"),
+    lng: doublePrecision("lng"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("service_status_org_event_uq").on(t.organizationId, t.eventId)]
 );

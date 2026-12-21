@@ -132,6 +132,104 @@
         }
       }
     },
+    "/api/bot/servicios/estado": {
+      "post": {
+        "summary": "Estado de un servicio que reportó el técnico (extensión del fork ROCA)",
+        "description": "Fork ROCA, no es parte del contrato del original. El técnico le escribe a Nea «voy en camino», «llegué» (o su ubicación), «terminé» o «no se pudo», y Nea lo pasa aquí para Trabajo → Servicios. Los estados no se regresan: un reporte viejo deja el que ya estaba y se responde con él.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "eventId",
+                  "estado"
+                ],
+                "properties": {
+                  "eventId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "Id del evento de la agenda (el `id` de /api/bot/citas-tecnicos)."
+                  },
+                  "estado": {
+                    "type": "string",
+                    "enum": [
+                      "en_ruta",
+                      "en_curso",
+                      "completado",
+                      "no_realizado"
+                    ]
+                  },
+                  "tecnico": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "lat": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90,
+                    "description": "Ubicación al llegar, si la mandó."
+                  },
+                  "lng": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado que quedó",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "estado"
+                  ],
+                  "properties": {
+                    "estado": {
+                      "type": "string",
+                      "enum": [
+                        "en_ruta",
+                        "en_curso",
+                        "completado",
+                        "no_realizado"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La instancia aún no tiene organización",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cuerpo inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bot/citas-tecnicos": {
       "get": {
         "summary": "Citas próximas con técnico asignado (extensión del fork ROCA)",
