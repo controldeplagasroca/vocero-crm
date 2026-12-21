@@ -5,6 +5,16 @@ sigue el SemVer del [README](README.md#versiones): una menor trae funciones
 nuevas y actualizar es redesplegar. Desde 1.4.0, cada tag `vX.Y.Z` publica la
 imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 
+## Fork ROCA — 2026-12-21 (mapa de técnicos)
+
+- Trabajo → Servicios trae la vista **Mapa** con la última ubicación de cada técnico (nombre,
+  hace cuánto, velocidad y batería), de un servidor Traccar propio que recibe la ubicación de la
+  app Traccar Client. Se actualiza cada 30 s; más de 2 h sin señal sale como «sin señal».
+- Conector opcional: sin `TRACCAR_URL`, `TRACCAR_USER` y `TRACCAR_PASSWORD` la vista no aparece.
+  Fuera de `GPS_HORARIO` (07:00-21:00) y `GPS_DIAS` (1-6) no se muestra ninguna ubicación.
+  Vocero no guarda ubicaciones. Guía: `docs/gps-tecnicos-roca.md`.
+- Sin migración.
+
 ## Fork ROCA — 2026-12-21 (Trabajo → Servicios)
 
 - Menú nuevo **Servicios** en Trabajo («Centro de Comando»): cada servicio del día con su

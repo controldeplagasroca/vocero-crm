@@ -1,7 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, MapPin, MapPinned, RefreshCw, Search, User } from "lucide-react";
+import dynamic from "next/dynamic";
+import {
+  ChevronLeft,
+  ChevronRight,
+  List,
+  Map as MapIcon,
+  MapPin,
+  MapPinned,
+  RefreshCw,
+  Search,
+  User,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +22,12 @@ import { cn } from "@/lib/utils";
  * ve sin marcarle a nadie, y se corrige a mano si alguien no reportó.
  */
 
-type Estado = "programado" | "en_ruta" | "en_curso" | "completado" | "no_realizado";
+type Estado =
+  | "programado"
+  | "en_ruta"
+  | "en_curso"
+  | "completado"
+  | "no_realizado";
 
 type Servicio = {
   id: string;
@@ -45,7 +61,10 @@ const ETIQUETA: Record<Estado, string> = {
   no_realizado: "No realizado",
 };
 
-const VARIANTE: Record<Estado, "secondary" | "default" | "warning" | "success" | "destructive"> = {
+const VARIANTE: Record<
+  Estado,
+  "secondary" | "default" | "warning" | "success" | "destructive"
+> = {
   programado: "secondary",
   en_ruta: "default",
   en_curso: "warning",
@@ -72,6 +91,15 @@ const FILTROS: ("todos" | Estado)[] = [
 
 const REFRESCO_MS = 60_000;
 
+// Leaflet solo existe en el navegador, y solo se baja si alguien abre el mapa.
+const TecnicosMap = dynamic(
+  () => import("@/components/services/tecnicos-map").then((m) => m.TecnicosMap),
+  {
+    ssr: false,
+    loading: () => <p className="text-sm text-text-3">Cargando mapa…</p>,
+  },
+);
+
 function duracion(min: number): string {
   if (min < 60) return `${min}m`;
   const h = Math.floor(min / 60);
@@ -84,7 +112,9 @@ function minutosDesde(iso: string, ahora: number): number {
 }
 
 function sumarDias(fecha: string, dias: number): string {
-  return new Date(Date.parse(`${fecha}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${fecha}T00:00:00Z`) + dias * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 }
 
 export function ServicesClient() {
@@ -96,10 +126,23 @@ export function ServicesClient() {
   const [busqueda, setBusqueda] = useState("");
   const [ahora, setAhora] = useState(() => Date.now());
   const [cargando, setCargando] = useState(false);
+  const [vista, setVista] = useState<"lista" | "mapa">("lista");
+  const [hayGps, setHayGps] = useState(false);
+
+  useEffect(() => {
+    void fetch("/api/gps")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { configurado?: boolean } | null) =>
+        setHayGps(Boolean(d?.configurado)),
+      )
+      .catch(() => setHayGps(false));
+  }, []);
 
   const cargar = useCallback(async () => {
     setCargando(true);
-    const res = await fetch(`/api/servicios${fecha ? `?fecha=${fecha}` : ""}`).catch(() => null);
+    const res = await fetch(
+      `/api/servicios${fecha ? `?fecha=${fecha}` : ""}`,
+    ).catch(() => null);
     setCargando(false);
     setAhora(Date.now());
     if (!res) return setError("No se pudo conectar con el servidor.");
@@ -116,11 +159,14 @@ export function ServicesClient() {
   }, [cargar]);
 
   async function marcar(servicio: Servicio, estado: Estado) {
-    const res = await fetch(`/api/servicios/${encodeURIComponent(servicio.id)}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ estado }),
-    }).catch(() => null);
+    const res = await fetch(
+      `/api/servicios/${encodeURIComponent(servicio.id)}`,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ estado }),
+      },
+    ).catch(() => null);
     if (!res?.ok) setError("No se pudo cambiar el estado.");
     await cargar();
   }
@@ -132,7 +178,7 @@ export function ServicesClient() {
         minute: "2-digit",
         timeZone: data?.zona,
       }),
-    [data?.zona]
+    [data?.zona],
   );
   const fmtDia = useMemo(
     () =>
@@ -143,7 +189,7 @@ export function ServicesClient() {
         year: "numeric",
         timeZone: "UTC",
       }),
-    []
+    [],
   );
 
   const visibles = useMemo(() => {
@@ -155,7 +201,7 @@ export function ServicesClient() {
         (!q ||
           [s.titulo, s.cliente, s.direccion, ...s.tecnicos]
             .filter(Boolean)
-            .some((t) => t!.toLowerCase().includes(q)))
+            .some((t) => t!.toLowerCase().includes(q))),
     );
   }, [data, filtro, busqueda]);
 
@@ -165,7 +211,8 @@ export function ServicesClient() {
         <MapPinned className="h-10 w-10 text-text-3" strokeWidth={1.5} />
         <h1 className="text-lg font-semibold">Servicios sin configurar</h1>
         <p className="max-w-md text-sm text-text-3">
-          Esta pantalla lee la agenda de Agendamiento: falta conectar Google Calendar.
+          Esta pantalla lee la agenda de Agendamiento: falta conectar Google
+          Calendar.
         </p>
       </div>
     );
@@ -187,10 +234,36 @@ export function ServicesClient() {
         <div>
           <h1 className="text-lg font-semibold">Centro de Comando</h1>
           <p className="text-xs capitalize text-text-3">
-            {data ? fmtDia.format(new Date(`${data.fecha}T12:00:00Z`)) : "Cargando…"}
+            {data
+              ? fmtDia.format(new Date(`${data.fecha}T12:00:00Z`))
+              : "Cargando…"}
           </p>
         </div>
         <div className="flex items-center gap-1">
+          {hayGps && (
+            <div className="mr-2 flex rounded-md border p-0.5">
+              {(["lista", "mapa"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setVista(v)}
+                  className={cn(
+                    "flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold",
+                    vista === v
+                      ? "bg-brand text-brand-fg"
+                      : "text-text-2 hover:bg-accent",
+                  )}
+                >
+                  {v === "lista" ? (
+                    <List className="h-3.5 w-3.5" />
+                  ) : (
+                    <MapIcon className="h-3.5 w-3.5" />
+                  )}
+                  {v === "lista" ? "Servicios" : "Mapa"}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             aria-label="Día anterior"
@@ -231,7 +304,10 @@ export function ServicesClient() {
         {data && (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
             {kpis.map((k) => (
-              <div key={k.clave} className="rounded-lg border bg-card px-3 py-2 text-center">
+              <div
+                key={k.clave}
+                className="rounded-lg border bg-card px-3 py-2 text-center"
+              >
                 <div className="text-xl font-bold">
                   {k.clave === "completitud"
                     ? data.resumen.completitud == null
@@ -239,96 +315,117 @@ export function ServicesClient() {
                       : `${data.resumen.completitud}%`
                     : data.resumen[k.clave]}
                 </div>
-                <div className="text-[11px] uppercase tracking-wide text-text-3">{k.texto}</div>
+                <div className="text-[11px] uppercase tracking-wide text-text-3">
+                  {k.texto}
+                </div>
               </div>
             ))}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-md border bg-card px-2">
-            <Search className="h-4 w-4 text-text-3" />
-            <input
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar servicio, cliente, técnico…"
-              className="h-9 flex-1 bg-transparent text-sm outline-none"
-            />
-          </label>
-          {FILTROS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFiltro(f)}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
-                filtro === f ? "border-transparent bg-brand text-brand-fg" : "text-text-2 hover:bg-accent"
-              )}
-            >
-              {f === "todos" ? "Todos" : ETIQUETA[f]}
-            </button>
-          ))}
-        </div>
+        {vista === "mapa" && <TecnicosMap />}
 
-        {data && visibles.length === 0 && (
-          <p className="text-sm text-text-3">No hay servicios {filtro === "todos" ? "este día" : "con ese estado"}.</p>
+        {vista === "lista" && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-md border bg-card px-2">
+                <Search className="h-4 w-4 text-text-3" />
+                <input
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Buscar servicio, cliente, técnico…"
+                  className="h-9 flex-1 bg-transparent text-sm outline-none"
+                />
+              </label>
+              {FILTROS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFiltro(f)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                    filtro === f
+                      ? "border-transparent bg-brand text-brand-fg"
+                      : "text-text-2 hover:bg-accent",
+                  )}
+                >
+                  {f === "todos" ? "Todos" : ETIQUETA[f]}
+                </button>
+              ))}
+            </div>
+
+            {data && visibles.length === 0 && (
+              <p className="text-sm text-text-3">
+                No hay servicios{" "}
+                {filtro === "todos" ? "este día" : "con ese estado"}.
+              </p>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              {visibles.map((s) => (
+                <div
+                  key={s.id}
+                  className={cn(
+                    "space-y-1.5 rounded-lg border border-l-4 bg-card p-3 text-sm",
+                    BORDE[s.estado],
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold leading-tight">
+                      {s.titulo}
+                    </span>
+                    <Badge variant={VARIANTE[s.estado]} className="shrink-0">
+                      {ETIQUETA[s.estado]}
+                    </Badge>
+                  </div>
+                  {s.cliente && <div className="text-text-2">{s.cliente}</div>}
+                  {s.direccion && (
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.direccion)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-start gap-1 text-xs text-text-3 hover:underline"
+                    >
+                      <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
+                      {s.direccion}
+                    </a>
+                  )}
+                  <div className="text-xs text-text-3">
+                    {fmtHora.format(new Date(s.inicio))} –{" "}
+                    {fmtHora.format(new Date(s.fin))}
+                    {s.cobro ? ` · ${s.cobro}` : ""}
+                  </div>
+                  <Progreso s={s} ahora={ahora} fmtHora={fmtHora} />
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="flex items-center gap-1 text-xs text-text-2">
+                      <User className="h-3 w-3" />
+                      {s.tecnicos.length
+                        ? s.tecnicos.join(", ")
+                        : "Sin técnico"}
+                    </span>
+                    <select
+                      aria-label="Cambiar estado"
+                      value={s.estado}
+                      onChange={(e) => void marcar(s, e.target.value as Estado)}
+                      className="h-7 rounded-md border border-input bg-card px-1 text-xs"
+                    >
+                      {(Object.keys(ETIQUETA) as Estado[]).map((e) => (
+                        <option key={e} value={e}>
+                          {ETIQUETA[e]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {visibles.map((s) => (
-            <div
-              key={s.id}
-              className={cn("space-y-1.5 rounded-lg border border-l-4 bg-card p-3 text-sm", BORDE[s.estado])}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="font-semibold leading-tight">{s.titulo}</span>
-                <Badge variant={VARIANTE[s.estado]} className="shrink-0">
-                  {ETIQUETA[s.estado]}
-                </Badge>
-              </div>
-              {s.cliente && <div className="text-text-2">{s.cliente}</div>}
-              {s.direccion && (
-                <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.direccion)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-start gap-1 text-xs text-text-3 hover:underline"
-                >
-                  <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
-                  {s.direccion}
-                </a>
-              )}
-              <div className="text-xs text-text-3">
-                {fmtHora.format(new Date(s.inicio))} –{" "}
-                {fmtHora.format(new Date(s.fin))}
-                {s.cobro ? ` · ${s.cobro}` : ""}
-              </div>
-              <Progreso s={s} ahora={ahora} fmtHora={fmtHora} />
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="flex items-center gap-1 text-xs text-text-2">
-                  <User className="h-3 w-3" />
-                  {s.tecnicos.length ? s.tecnicos.join(", ") : "Sin técnico"}
-                </span>
-                <select
-                  aria-label="Cambiar estado"
-                  value={s.estado}
-                  onChange={(e) => void marcar(s, e.target.value as Estado)}
-                  className="h-7 rounded-md border border-input bg-card px-1 text-xs"
-                >
-                  {(Object.keys(ETIQUETA) as Estado[]).map((e) => (
-                    <option key={e} value={e}>
-                      {ETIQUETA[e]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          ))}
-        </div>
-
         <p className="pt-2 text-xs text-text-3">
-          Los técnicos reportan por WhatsApp al número de ROCA: «voy en camino», «llegué» (o su
-          ubicación), «terminé» o «no se pudo». Se actualiza cada minuto.
+          Los técnicos reportan por WhatsApp al número de ROCA: «voy en camino»,
+          «llegué» (o su ubicación), «terminé» o «no se pudo». Se actualiza cada
+          minuto.
         </p>
       </div>
     </div>
@@ -367,7 +464,12 @@ function Progreso({
   }
   if (!texto && !s.ubicacion) return null;
   return (
-    <div className={cn("flex items-center justify-between gap-2 text-xs font-medium", clase)}>
+    <div
+      className={cn(
+        "flex items-center justify-between gap-2 text-xs font-medium",
+        clase,
+      )}
+    >
       <span>{texto}</span>
       {s.ubicacion && (
         <a

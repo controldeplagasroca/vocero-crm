@@ -120,6 +120,23 @@ export const envSchema = z.object({
   // ser el mismo valor que VOCERO_API_SECRET en Nea.
   NEA_BASE_URL: z.string().url().optional(),
   NEA_API_SECRET: z.string().optional(),
+  // Fork ROCA — Mapa de técnicos en Trabajo → Servicios (conector opcional). Un
+  // servidor Traccar propio recibe la ubicación de la app Traccar Client de cada
+  // técnico; Vocero solo LEE la última posición con un usuario de solo lectura y
+  // no la guarda. Sin TRACCAR_URL el mapa no aparece. Fuera de GPS_HORARIO
+  // (HH:MM-HH:MM, zona del negocio) y de GPS_DIAS (1=lunes … 7=domingo) no se
+  // muestra ninguna ubicación.
+  TRACCAR_URL: z.string().url().optional(),
+  TRACCAR_USER: z.string().optional(),
+  TRACCAR_PASSWORD: z.string().optional(),
+  GPS_HORARIO: z
+    .string()
+    .regex(/^\d{2}:\d{2}-\d{2}:\d{2}$/)
+    .default("07:00-21:00"),
+  GPS_DIAS: z
+    .string()
+    .regex(/^[1-7](-[1-7])?(,[1-7](-[1-7])?)*$/)
+    .default("1-6"),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -196,6 +213,12 @@ export function isAiConfiguredByEnv(): boolean {
 export function isCalendarConfigured(): boolean {
   const env = getEnv();
   return Boolean(env.GOOGLE_SERVICE_ACCOUNT_JSON && env.GOOGLE_CALENDAR_ID);
+}
+
+/** true si el mapa de técnicos puede leer el servidor Traccar. */
+export function isGpsConfigured(): boolean {
+  const env = getEnv();
+  return Boolean(env.TRACCAR_URL && env.TRACCAR_USER && env.TRACCAR_PASSWORD);
 }
 
 /** true si Recordatorios puede consultar roca-ops-backend. */
