@@ -39,3 +39,22 @@ describe("buscarTecnico", () => {
     expect(buscarTecnico(lista, "pedro")).toBeNull();
   });
 });
+
+describe("quién ve los calendarios de los técnicos", () => {
+  it("usa el calendario del negocio si es un correo, o la variable", async () => {
+    const { vi } = await import("vitest");
+    const envMod = await import("@/lib/env");
+    const { correoQueVeTecnicos } = await import("@/server/calendar");
+    const spy = vi.spyOn(envMod, "getEnv");
+    spy.mockReturnValue({ GOOGLE_CALENDAR_ID: "Dueno@Gmail.com" } as ReturnType<typeof envMod.getEnv>);
+    expect(correoQueVeTecnicos()).toBe("dueno@gmail.com");
+    spy.mockReturnValue({ GOOGLE_CALENDAR_ID: "abc@group.calendar.google.com" } as ReturnType<typeof envMod.getEnv>);
+    expect(correoQueVeTecnicos()).toBeNull();
+    spy.mockReturnValue({
+      GOOGLE_CALENDAR_ID: "abc@group.calendar.google.com",
+      CALENDARIOS_TECNICOS_VISTOS_POR: "otro@gmail.com",
+    } as ReturnType<typeof envMod.getEnv>);
+    expect(correoQueVeTecnicos()).toBe("otro@gmail.com");
+    spy.mockRestore();
+  });
+});

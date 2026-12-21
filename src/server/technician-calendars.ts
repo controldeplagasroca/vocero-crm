@@ -4,6 +4,8 @@ import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import {
   borrarCalendario,
+  compartirCalendario,
+  correoQueVeTecnicos,
   crearCalendarioCompartido,
   reconciliarCalendario,
   type CalendarEvent,
@@ -12,7 +14,8 @@ import {
 
 /**
  * Cada técnico con correo tiene un calendario de Google propio, compartido con
- * él en solo lectura. Es un ESPEJO: la agenda del negocio sigue siendo la única
+ * él en solo lectura, y también con el dueño del calendario del negocio para
+ * que lo vea junto al suyo. Es un ESPEJO: la agenda del negocio sigue siendo la única
  * fuente, y esto la copia — así alta, reagenda, cancelación y reasignación se
  * reflejan sin importar quién las hizo (Agenda, Nea u OPS).
  */
@@ -47,6 +50,9 @@ export function eventosEspejo(
 }
 
 let enCurso = false;
+/** Calendarios ya compartidos con el dueño en este proceso: se comparte una
+ * vez por arranque, también los que se crearon antes de este cambio. */
+const vistosPorDueno = new Set<string>();
 /** Un alta que falló (correo inválido, permiso) no se reintenta antes de 1 h. */
 const fallos = new Map<string, number>();
 
@@ -75,6 +81,11 @@ export async function sincronizarCalendariosDeTecnicos(
             .update(schema.technician)
             .set({ calendarId: calId })
             .where(eq(schema.technician.id, t.id));
+        }
+        const dueno = correoQueVeTecnicos();
+        if (dueno && dueno !== t.email?.toLowerCase() && !vistosPorDueno.has(calId)) {
+          await compartirCalendario(calId, dueno);
+          vistosPorDueno.add(calId);
         }
         const deseados = t.active ? eventosEspejo(events, t.id, nombreDeContacto) : [];
         await reconciliarCalendario(calId, deseados, timeMin, timeMax);
