@@ -7,6 +7,7 @@ import {
   Inbox,
   Kanban,
   ListChecks,
+  MapPinned,
   Settings,
   Sparkles,
   Users,
@@ -69,6 +70,8 @@ export function appNavGroups({
   // Fork ROCA: Agendamiento (Google Calendar + técnicos) y Recordatorios de servicio.
   trabajo.push(
     { href: "/schedule", label: "Agendamiento", icon: CalendarClock },
+    // Cómo va cada servicio del día (lo reportan los técnicos por WhatsApp a Nea).
+    { href: "/services", label: "Servicios", icon: MapPinned },
     { href: "/reminders", label: "Recordatorios", icon: BellRing }
   );
 

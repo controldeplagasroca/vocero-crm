@@ -20,8 +20,8 @@ describe("barra lateral agrupada", () => {
     const groups = appNavGroups({ role: "member" });
     expect(groups.map((g) => g.title)).toEqual(["Trabajo", "Agente", undefined]);
     expect(labels(groups)).toEqual([
-      // Fork ROCA: Agendamiento y Recordatorios van siempre, sin bandera.
-      ["Bandeja", "Pipeline", "Contactos", "Agendamiento", "Recordatorios"],
+      // Fork ROCA: Agendamiento, Servicios y Recordatorios van siempre, sin bandera.
+      ["Bandeja", "Pipeline", "Contactos", "Agendamiento", "Servicios", "Recordatorios"],
       ["Agente", "Laboratorio"],
       ["Resultados"],
     ]);
@@ -35,6 +35,7 @@ describe("barra lateral agrupada", () => {
       "Contactos",
       "Citas",
       "Agendamiento",
+      "Servicios",
       "Recordatorios",
     ]);
     expect(trabajo!.items.find((i) => i.label === "Citas")!.href).toBe("/bookings");

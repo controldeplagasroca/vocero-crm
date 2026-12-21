@@ -5,6 +5,18 @@ sigue el SemVer del [README](README.md#versiones): una menor trae funciones
 nuevas y actualizar es redesplegar. Desde 1.4.0, cada tag `vX.Y.Z` publica la
 imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 
+## Fork ROCA — 2026-12-21 (Trabajo → Servicios)
+
+- Menú nuevo **Servicios** en Trabajo («Centro de Comando»): cada servicio del día con su
+  estado (programado, en ruta, en curso, completado, no realizado), los conteos arriba, filtros,
+  búsqueda y día anterior o siguiente. Se actualiza cada minuto.
+- El estado lo reportan los técnicos por WhatsApp a Nea («voy en camino», «llegué» o su
+  ubicación, «terminé», «no se pudo») por `POST /api/bot/servicios/estado`. Desde la tarjeta se
+  corrige a mano.
+- Marca «debió llegar (75m)» si ya pasó la hora y nadie ha llegado, y «en servicio (1h 23m)».
+- Migración `0036_fork_roca_servicios` (tabla `service_status`), se aplica sola al arrancar.
+  Sin variables nuevas.
+
 ## 2.14.1 — 2026-12-10
 
 Corrección: un número que venía de otra instancia (por ejemplo, de Vocero
