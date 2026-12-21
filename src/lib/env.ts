@@ -103,6 +103,9 @@ export const envSchema = z.object({
   // estado "no configurado" en vez de fallar el build o el resto de la app.
   GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),
   GOOGLE_CALENDAR_ID: z.string().optional(),
+  // Correo que ve (solo lectura) el calendario de cada técnico. Sin valor, se
+  // usa GOOGLE_CALENDAR_ID cuando es el calendario principal de una cuenta.
+  CALENDARIOS_TECNICOS_VISTOS_POR: z.string().optional(),
   // Recordatorios de servicio: roca-ops-backend es quien sabe qué cliente
   // está por vencer/vencido (next_treatment_date); Vocero solo lo consulta
   // y manda el WhatsApp. REMINDERS_API_SECRET viaja hacia roca-ops-backend;

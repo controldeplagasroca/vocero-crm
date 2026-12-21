@@ -298,6 +298,28 @@ function codigo(err: unknown): number | undefined {
 
 /** Crea un calendario propio de la cuenta de servicio y lo comparte en solo
  * lectura con el correo del técnico (Google le manda la invitación). */
+/** Correo que ve los calendarios de los técnicos además de cada técnico: el
+ * dueño del calendario del negocio. Sale de GOOGLE_CALENDAR_ID cuando ese id es
+ * el calendario principal de una cuenta (un correo), o de
+ * CALENDARIOS_TECNICOS_VISTOS_POR. Un calendario @group.calendar.google.com no
+ * tiene a quién compartirse, así que sin la variable no se comparte con nadie. */
+export function correoQueVeTecnicos(): string | null {
+  const env = getEnv();
+  const elegido = env.CALENDARIOS_TECNICOS_VISTOS_POR?.trim();
+  if (elegido) return elegido.toLowerCase();
+  const id = env.GOOGLE_CALENDAR_ID?.trim().toLowerCase() ?? "";
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id) && !id.endsWith("calendar.google.com")) return id;
+  return null;
+}
+
+/** Da permiso de solo lectura sobre `calId`. Si ya lo tenía, Google lo deja igual. */
+export async function compartirCalendario(calId: string, email: string): Promise<void> {
+  await getClient().acl.insert({
+    calendarId: calId,
+    requestBody: { role: "reader", scope: { type: "user", value: email } },
+  });
+}
+
 export async function crearCalendarioCompartido(nombre: string, email: string): Promise<string> {
   const calendar = getClient();
   const creado = await calendar.calendars.insert({
@@ -305,10 +327,7 @@ export async function crearCalendarioCompartido(nombre: string, email: string): 
   });
   const id = creado.data.id!;
   try {
-    await calendar.acl.insert({
-      calendarId: id,
-      requestBody: { role: "reader", scope: { type: "user", value: email } },
-    });
+    await compartirCalendario(id, email);
   } catch (err) {
     await calendar.calendars.delete({ calendarId: id }).catch(() => undefined);
     throw err;
