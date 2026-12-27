@@ -20,7 +20,7 @@ type TemplateDto = { id: string; name: string; body: string };
 type Data = {
   overdue: ReminderClient[];
   upcoming: ReminderClient[];
-  settings: { autoSend: boolean; templateId: string | null };
+  settings: { autoSend: boolean; templateId: string | null; askFirst: boolean };
   approvedTemplates: TemplateDto[];
 };
 
@@ -53,7 +53,7 @@ export function RemindersClient() {
     void refetch();
   }, []);
 
-  async function updateSettings(next: { autoSend: boolean; templateId: string | null }) {
+  async function updateSettings(next: Data["settings"]) {
     if (!data) return;
     setSavingSettings(true);
     setError(null);
@@ -131,6 +131,18 @@ export function RemindersClient() {
               }
             >
               Automático: {data.settings.autoSend ? "Encendido" : "Apagado"}
+            </button>
+            <button
+              type="button"
+              disabled={savingSettings || !data.settings.templateId}
+              onClick={() => void updateSettings({ ...data.settings, askFirst: !data.settings.askFirst })}
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                data.settings.askFirst ? "border-transparent bg-brand text-brand-fg" : "text-text-2 hover:bg-accent"
+              )}
+              title="Nea te manda la lista del día por WhatsApp y solo se envía lo que autorices"
+            >
+              Con mi autorización: {data.settings.askFirst ? "Sí" : "No"}
             </button>
           </div>
         )}

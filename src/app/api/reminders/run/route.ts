@@ -49,6 +49,10 @@ export async function POST(req: Request) {
   }
 
   const settings = await getReminderSettings(organizationId);
+  // Fork ROCA — Con autorización del dueño, la tarea programada nunca envía.
+  if (settings.askFirst) {
+    return Response.json({ ran: false, reason: "requires_approval" });
+  }
   if (!settings.autoSend || !settings.templateId) {
     return Response.json({ ran: false, reason: "auto_send_disabled" });
   }

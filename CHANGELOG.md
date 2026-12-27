@@ -14,6 +14,9 @@ imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
   técnico en OPS muestre también las de la ruta del día.
 - `PATCH /api/external/tecnicos` (misma llave): baja o regreso de un técnico desde OPS.
 - Pestaña **OPS** en Trabajo (`OPS_PANEL_URL`, o `ROCA_OPS_BASE_URL` si es https).
+- Recordatorios «Con mi autorización»: nada sale solo; Nea le manda al dueño la lista del día por
+  WhatsApp y solo se envía lo que responda (`GET/POST /api/bot/reminders/*`).
+- Alta y WhatsApp de técnicos desde OPS (`/api/external/tecnicos`).
 - Sin migración. `OPS_PANEL_URL` es opcional.
 
 ## Fork ROCA — 2026-12-21 (mapa de técnicos)

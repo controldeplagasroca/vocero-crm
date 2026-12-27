@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 const putSchema = z.object({
   autoSend: z.boolean(),
   templateId: z.string().nullable(),
+  askFirst: z.boolean().default(false),
 });
 
 export const PUT = withAuth(async (session, req: Request) => {
@@ -16,7 +17,7 @@ export const PUT = withAuth(async (session, req: Request) => {
   const body = await parseBody(req, putSchema);
   if (!body.ok) return body.response;
 
-  if (body.data.autoSend && !body.data.templateId) {
+  if ((body.data.autoSend || body.data.askFirst) && !body.data.templateId) {
     return apiError(
       422,
       "missing_template",

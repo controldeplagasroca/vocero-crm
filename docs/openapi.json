@@ -132,6 +132,52 @@
         }
       }
     },
+    "/api/bot/reminders/pendientes": {
+      "get": {
+        "summary": "Recordatorios de hoy por autorizar (extensión del fork ROCA)",
+        "description": "Fork ROCA. La lista del día que el dueño debe autorizar antes de que salga la plantilla. {activo: false} si la opción está apagada.",
+        "responses": {
+          "200": {
+            "description": "{activo, lote}"
+          }
+        }
+      }
+    },
+    "/api/bot/reminders/autorizar": {
+      "post": {
+        "summary": "Respuesta del dueño a los recordatorios (extensión del fork ROCA)",
+        "description": "Fork ROCA. enviar=true manda todos o los `numeros` de la lista de hoy; enviar=false no manda ninguno. Una lista de otro día ya venció.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "enviar"
+                ],
+                "properties": {
+                  "enviar": {
+                    "type": "boolean"
+                  },
+                  "numeros": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ok, enviados, fallidos} o {ok: false, motivo}"
+          }
+        }
+      }
+    },
     "/api/bot/servicios/estado": {
       "post": {
         "summary": "Estado de un servicio que reportó el técnico (extensión del fork ROCA)",

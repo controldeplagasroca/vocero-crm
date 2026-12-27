@@ -74,9 +74,11 @@ export async function fetchDueClients(): Promise<{
 export type ReminderSettings = {
   autoSend: boolean;
   templateId: string | null;
+  /** Fork ROCA — Nada sale solo: el dueño autoriza cada día por WhatsApp (vía Nea). */
+  askFirst: boolean;
 };
 
-const DEFAULT_SETTINGS: ReminderSettings = { autoSend: false, templateId: null };
+const DEFAULT_SETTINGS: ReminderSettings = { autoSend: false, templateId: null, askFirst: false };
 
 function parseMetadata(metadata: string | null): Record<string, unknown> {
   if (!metadata) return {};
@@ -102,6 +104,7 @@ export async function getReminderSettings(organizationId: string): Promise<Remin
   return {
     autoSend: typeof r?.autoSend === "boolean" ? r.autoSend : DEFAULT_SETTINGS.autoSend,
     templateId: typeof r?.templateId === "string" ? r.templateId : DEFAULT_SETTINGS.templateId,
+    askFirst: r?.askFirst === true,
   };
 }
 
