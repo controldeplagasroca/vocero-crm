@@ -220,6 +220,8 @@ export async function updateConversation(
     aiEnabled?: boolean;
     reactivate?: boolean;
     markRead?: boolean;
+    /** Fork ROCA — «No requiere respuesta»: sale de «Esperando» sin mandar nada. */
+    noRequiereRespuesta?: boolean;
     /** 076 — Cuánto dura la pausa al apagar la IA. Sin él, indefinida. */
     pauseFor?: DuracionPausa;
   }
@@ -242,6 +244,8 @@ export async function updateConversation(
     set.aiPausedUntil = null;
   }
   if (patch.markRead) set.unreadCount = 0;
+  // Cuenta como atendida por el equipo hasta que el cliente vuelva a escribir.
+  if (patch.noRequiereRespuesta) set.lastTeamOutAt = new Date();
 
   const updated = await db
     .update(schema.conversation)

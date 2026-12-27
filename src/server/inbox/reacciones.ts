@@ -273,7 +273,8 @@ export async function reaccionar(input: {
   conversationId: string;
   messageId: string;
   emoji: string;
-  userId: string;
+  /** Fork ROCA — null cuando la pone el bot. */
+  userId: string | null;
 }): Promise<ReaccionDto[]> {
   const [fila] = await getDb()
     .select({ message: schema.message, conversation: schema.conversation, contact: schema.contact })
