@@ -355,6 +355,23 @@
         "x-codigos-409": ["ai_paused", "window_closed", "sandbox_violation", "message_limit", "no_org", "dispatch_superado"]
       }
     },
+    "/api/bot/documents": {
+      "post": {
+        "summary": "Mandarle un PDF al cliente",
+        "description": "El cerebro adjunta un PDF (una cotización, por ejemplo). Sale por el mismo camino que la bandeja, queda marcado como IA y respeta la pausa y la ventana de 24 h. Solo `application/pdf`, hasta 5 MB.",
+        "requestBody": { "required": true, "content": { "multipart/form-data": { "schema": { "type": "object", "required": ["conversationId", "file"], "properties": { "conversationId": { "type": "string" }, "file": { "type": "string", "format": "binary" }, "caption": { "type": "string" } } } } } },
+        "responses": {
+          "200": { "description": "Enviado", "content": { "application/json": { "schema": { "type": "object", "required": ["messageId"], "properties": { "messageId": { "type": "string" } } } } } },
+          "404": { "$ref": "#/components/responses/NoEncontrada" },
+          "409": { "description": "`ai_paused`, `window_closed`, `message_limit`, `sandbox_violation` o `no_org`.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "413": { "description": "El PDF excede 5 MB." },
+          "415": { "description": "No es un PDF." },
+          "422": { "$ref": "#/components/responses/Invalido" },
+          "502": { "description": "El canal rechazó el envío.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        },
+        "x-codigos-409": ["ai_paused", "window_closed", "sandbox_violation", "message_limit", "no_org"]
+      }
+    },
     "/api/bot/profile": {
       "get": {
         "summary": "Perfil del agente y conocimiento",
