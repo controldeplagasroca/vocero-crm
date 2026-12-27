@@ -8,6 +8,7 @@ imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 ## Fork ROCA — 2026-12-27 (asistente del dueño)
 
 - `GET /api/bot/agenda` y `GET /api/bot/pagos` para que Nea conteste consultas del dueño.
+- `GET /api/bot/contacts` y `POST /api/bot/messages/dueno` para contestarle a un cliente con el texto que dicta el dueño.
 
 ## Fork ROCA — 2026-12-27 (pagos y recordatorios desde el WhatsApp del dueño)
 
