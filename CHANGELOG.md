@@ -5,6 +5,20 @@ sigue el SemVer del [README](README.md#versiones): una menor trae funciones
 nuevas y actualizar es redesplegar. Desde 1.4.0, cada tag `vX.Y.Z` publica la
 imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 
+## Fork ROCA — 2026-12-27 (recordatorios desde ROCA OPS)
+
+- `POST /api/external/recordatorios` (llave `OPS_API_KEY`): OPS deja en el Agendamiento el
+  recordatorio de segunda visita o de mantenimiento que indicó el técnico. No ocupa horario ni
+  envía mensajes; repetir la llamada no lo duplica.
+- `GET /api/external/citas` (misma llave): citas con técnico asignado, para que el formulario del
+  técnico en OPS muestre también las de la ruta del día.
+- `PATCH /api/external/tecnicos` (misma llave): baja o regreso de un técnico desde OPS.
+- Pestaña **OPS** en Trabajo (`OPS_PANEL_URL`, o `ROCA_OPS_BASE_URL` si es https).
+- Recordatorios «Con mi autorización»: nada sale solo; Nea le manda al dueño la lista del día por
+  WhatsApp y solo se envía lo que responda (`GET/POST /api/bot/reminders/*`).
+- Alta y WhatsApp de técnicos desde OPS (`/api/external/tecnicos`).
+- Sin migración. `OPS_PANEL_URL` es opcional.
+
 ## Fork ROCA — 2026-12-21 (mapa de técnicos)
 
 - Trabajo → Servicios trae la vista **Mapa** con la última ubicación de cada técnico (nombre,

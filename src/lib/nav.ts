@@ -1,5 +1,6 @@
 import {
   BellRing,
+  Briefcase,
   CalendarClock,
   CalendarDays,
   ChartColumn,
@@ -52,8 +53,11 @@ export const SETTINGS_ITEM: NavItem = {
  */
 export function appNavGroups({
   agenda = false,
+  ops = false,
   role,
 }: {
+  /** Fork ROCA — Solo si hay dirección del panel de ROCA OPS. */
+  ops?: boolean;
   /** 015 — "Citas" solo existe si esta instancia encendió la agenda. */
   agenda?: boolean;
   /** #86 — La guía de inicio solo para quien puede configurar. */
@@ -74,6 +78,7 @@ export function appNavGroups({
     { href: "/services", label: "Servicios", icon: MapPinned },
     { href: "/reminders", label: "Recordatorios", icon: BellRing }
   );
+  if (ops) trabajo.push({ href: "/ops", label: "OPS", icon: Briefcase });
 
   const agente: NavItem[] = [];
   // Un miembro del equipo no puede hacer ninguno de los pasos de la guía.
