@@ -12,7 +12,9 @@ imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
   envía mensajes; repetir la llamada no lo duplica.
 - `GET /api/external/citas` (misma llave): citas con técnico asignado, para que el formulario del
   técnico en OPS muestre también las de la ruta del día.
-- Sin migración ni variables nuevas.
+- `PATCH /api/external/tecnicos` (misma llave): baja o regreso de un técnico desde OPS.
+- Pestaña **OPS** en Trabajo (`OPS_PANEL_URL`, o `ROCA_OPS_BASE_URL` si es https).
+- Sin migración. `OPS_PANEL_URL` es opcional.
 
 ## Fork ROCA — 2026-12-21 (mapa de técnicos)
 
