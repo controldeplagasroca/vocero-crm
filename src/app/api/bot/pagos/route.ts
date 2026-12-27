@@ -43,3 +43,32 @@ export async function POST(req: Request) {
   if (!res.ok) return apiError(502, "ops_error", `ROCA OPS respondió ${res.status}`);
   return Response.json(await res.json());
 }
+
+/** Ventas por técnico y saldos de ROCA OPS. GET /api/bot/pagos?desde=&hasta= */
+export async function GET(req: Request) {
+  const denied = requireBotKey(req);
+  if (denied) return denied;
+  const env = getEnv();
+  if (!env.ROCA_OPS_BASE_URL || !env.REMINDERS_API_SECRET) {
+    return apiError(503, "not_configured", "ROCA OPS no está configurado");
+  }
+  const url = new URL(`${env.ROCA_OPS_BASE_URL}/api/v1/reports/owner-payments`);
+  const params = new URL(req.url).searchParams;
+  for (const clave of ["desde", "hasta"]) {
+    const valor = params.get(clave);
+    if (valor) url.searchParams.set(clave, valor);
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { "X-Reminders-Secret": env.REMINDERS_API_SECRET },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return apiError(502, "ops_sin_respuesta", "ROCA OPS no contestó");
+  }
+  if (!res.ok) return apiError(502, "ops_error", `ROCA OPS respondió ${res.status}`);
+  return Response.json(await res.json());
+}

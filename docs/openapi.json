@@ -178,7 +178,67 @@
         }
       }
     },
+    "/api/bot/agenda": {
+      "get": {
+        "summary": "Agenda para el asistente del dueño (extensión del fork ROCA)",
+        "description": "Fork ROCA. Citas y recordatorios entre dos fechas (máximo 62 días).",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{eventos}"
+          }
+        }
+      }
+    },
     "/api/bot/pagos": {
+      "get": {
+        "summary": "Ventas y saldos para el asistente del dueño (extensión del fork ROCA)",
+        "description": "Fork ROCA. Lo pide a ROCA OPS.",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{totales, sinSaldar, sinSaldarTotal}"
+          }
+        }
+      },
       "post": {
         "summary": "Pago dictado por el dueño (extensión del fork ROCA)",
         "description": "Fork ROCA. Lo pasa a ROCA OPS, que marca el reporte de visita sin saldar de ese cliente. Si no hay uno o hay varios, no registra nada.",
