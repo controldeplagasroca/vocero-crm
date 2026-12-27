@@ -262,6 +262,65 @@
         }
       }
     },
+    "/api/bot/quick-replies": {
+      "get": {
+        "summary": "Texto de una respuesta rápida (extensión del fork ROCA)",
+        "description": "Fork ROCA. Para que Nea mande tal cual un texto que el dueño edita en Ajustes, como los datos de transferencia.",
+        "parameters": [
+          {
+            "name": "atajo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{texto}"
+          },
+          "404": {
+            "description": "No existe"
+          }
+        }
+      }
+    },
+    "/api/bot/messages/reaccion": {
+      "post": {
+        "summary": "Reaccionar al último mensaje del cliente (extensión del fork ROCA)",
+        "description": "Fork ROCA. Para contestar un agradecimiento sin escribir. Con la IA en pausa no hace nada (409).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "conversationId"
+                ],
+                "properties": {
+                  "conversationId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ok}"
+          },
+          "404": {
+            "description": "Sin mensaje del cliente"
+          },
+          "409": {
+            "description": "IA en pausa o ventana cerrada"
+          }
+        }
+      }
+    },
     "/api/bot/messages/dueno": {
       "post": {
         "summary": "Mensaje que dicta el dueño (extensión del fork ROCA)",

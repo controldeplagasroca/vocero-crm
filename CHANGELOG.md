@@ -5,6 +5,12 @@ sigue el SemVer del [README](README.md#versiones): una menor trae funciones
 nuevas y actualizar es redesplegar. Desde 1.4.0, cada tag `vX.Y.Z` publica la
 imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 
+## Fork ROCA — 2026-12-27 (datos de transferencia)
+
+- `GET /api/bot/quick-replies?atajo=` para que Nea mande la respuesta rápida `transferencia`.
+- Botón **Omitir** en un chat que espera respuesta: lo saca de «Esperando» sin mandar nada.
+- `POST /api/bot/messages/reaccion` para que Nea conteste un agradecimiento solo con 👍.
+
 ## Fork ROCA — 2026-12-27 (teléfono en el celular e historial para el dueño)
 
 - En el celular, la Bandeja muestra el teléfono en la lista y en el encabezado del chat

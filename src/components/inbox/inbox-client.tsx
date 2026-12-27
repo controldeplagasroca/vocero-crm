@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, PanelRight } from "lucide-react";
+import { CheckCheck, ChevronLeft, PanelRight } from "lucide-react";
+import { estaEsperando } from "@/lib/esperando";
 import { cn, formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
 import type { NotaDto } from "@/lib/notas";
@@ -590,6 +591,24 @@ export function InboxClient({
                   </p>
                 </div>
               </div>
+              {estaEsperando(selected) && (
+                // Fork ROCA — un «gracias» no necesita contestación.
+                <button
+                  onClick={async () => {
+                    const res = await fetch(`/api/conversations/${selected.id}`, {
+                      method: "PATCH",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ noRequiereRespuesta: true, markRead: true }),
+                    }).catch(() => null);
+                    if (res?.ok) void refetchConversations();
+                  }}
+                  title="No requiere respuesta: sale de Esperando sin mandar nada"
+                  className="flex shrink-0 items-center gap-1 rounded-full border border-border-strong px-2.5 py-1 text-[12px] font-medium text-text-2 transition-colors hover:border-text-3 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <CheckCheck className="h-4 w-4" strokeWidth={1.7} />
+                  Omitir
+                </button>
+              )}
               <PinHeaderButton
                 pinned={Boolean(selected.pinnedAt)}
                 onToggle={() => void fijar.toggle(selected)}
