@@ -8,7 +8,7 @@ import { etiquetaDeOrigen, titularDeOrigen } from "@/lib/anuncios";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
 import { ChannelBadge } from "@/components/channel-badge";
 import { matchesQuery } from "@/lib/search";
-import { cn } from "@/lib/utils";
+import { cn, formatPhone } from "@/lib/utils";
 import { ContactAvatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -547,6 +547,12 @@ export function ConversationList({
                           {formatTime(c.lastMessageAt)}
                         </span>
                       </span>
+                      {/* Fork ROCA — en el celular, el teléfono bajo el nombre. */}
+                      {c.contact.phone && c.contact.name.replace(/\D/g, "") !== c.contact.phone && (
+                        <span className="block font-mono text-[11px] text-text-3 md:hidden">
+                          {formatPhone(c.contact.phone)}
+                        </span>
+                      )}
                       <span className="mt-0.5 flex items-center justify-between gap-2">
                         <span
                           className={cn(

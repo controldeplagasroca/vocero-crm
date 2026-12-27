@@ -5,6 +5,12 @@ sigue el SemVer del [README](README.md#versiones): una menor trae funciones
 nuevas y actualizar es redesplegar. Desde 1.4.0, cada tag `vX.Y.Z` publica la
 imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 
+## Fork ROCA — 2026-12-27 (teléfono en el celular e historial para el dueño)
+
+- En el celular, la Bandeja muestra el teléfono en la lista y en el encabezado del chat
+  (tocarlo marca).
+- `GET /api/bot/contacts/messages` para que el dueño le pregunte a Nea qué se habló con un cliente.
+
 ## Fork ROCA — 2026-12-27 (asistente del dueño)
 
 - `GET /api/bot/agenda` y `GET /api/bot/pagos` para que Nea conteste consultas del dueño.
