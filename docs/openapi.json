@@ -178,7 +178,124 @@
         }
       }
     },
+    "/api/bot/agenda": {
+      "get": {
+        "summary": "Agenda para el asistente del dueño (extensión del fork ROCA)",
+        "description": "Fork ROCA. Citas y recordatorios entre dos fechas (máximo 62 días).",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{eventos}"
+          }
+        }
+      }
+    },
+    "/api/bot/contacts": {
+      "get": {
+        "summary": "Buscar a quién escribirle (extensión del fork ROCA)",
+        "description": "Fork ROCA. Conversaciones de WhatsApp por nombre o teléfono (máximo 5).",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{total, contactos}"
+          }
+        }
+      }
+    },
+    "/api/bot/messages/dueno": {
+      "post": {
+        "summary": "Mensaje que dicta el dueño (extensión del fork ROCA)",
+        "description": "Fork ROCA. Sale como de una persona, deja la IA en pausa y respeta la ventana de 24 h.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "conversationId",
+                  "text"
+                ],
+                "properties": {
+                  "conversationId": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{messageId}"
+          },
+          "409": {
+            "description": "window_closed u otro error de envío"
+          }
+        }
+      }
+    },
     "/api/bot/pagos": {
+      "get": {
+        "summary": "Ventas y saldos para el asistente del dueño (extensión del fork ROCA)",
+        "description": "Fork ROCA. Lo pide a ROCA OPS.",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{totales, sinSaldar, sinSaldarTotal}"
+          }
+        }
+      },
       "post": {
         "summary": "Pago dictado por el dueño (extensión del fork ROCA)",
         "description": "Fork ROCA. Lo pasa a ROCA OPS, que marca el reporte de visita sin saldar de ese cliente. Si no hay uno o hay varios, no registra nada.",

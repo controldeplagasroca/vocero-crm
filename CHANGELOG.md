@@ -5,6 +5,11 @@ sigue el SemVer del [README](README.md#versiones): una menor trae funciones
 nuevas y actualizar es redesplegar. Desde 1.4.0, cada tag `vX.Y.Z` publica la
 imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 
+## Fork ROCA — 2026-12-27 (asistente del dueño)
+
+- `GET /api/bot/agenda` y `GET /api/bot/pagos` para que Nea conteste consultas del dueño.
+- `GET /api/bot/contacts` y `POST /api/bot/messages/dueno` para contestarle a un cliente con el texto que dicta el dueño.
+
 ## Fork ROCA — 2026-12-27 (pagos y recordatorios desde el WhatsApp del dueño)
 
 - `POST /api/bot/pagos` pasa a ROCA OPS el pago que dicta el dueño.
