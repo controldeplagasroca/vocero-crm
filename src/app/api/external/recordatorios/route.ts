@@ -1,12 +1,9 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
 import { isCalendarConfigured } from "@/lib/env";
-import { zonedWallClockToUtc } from "@/lib/time/slots";
-import { businessTimezone } from "@/server/analytics/period";
 import { resolveInstanceOrg } from "@/server/bot/auth";
-import { createEvent } from "@/server/calendar";
 import { requireOpsKey } from "@/server/ops-auth";
+import { crearRecordatorio } from "@/server/recordatorio-agenda";
 
 export const dynamic = "force-dynamic";
 
@@ -36,23 +33,12 @@ export async function POST(req: Request) {
   if (!body.ok) return body.response;
   const { id, titulo, fecha, nota } = body.data;
 
-  const zona = await businessTimezone(organizationId);
-  const start = zonedWallClockToUtc(fecha, "10:00", zona);
-  if (!start) return apiError(422, "fecha_invalida", "La fecha no es válida");
-
-  try {
-    await createEvent({
-      // Google pide ids en base32hex: un hash hexadecimal cumple.
-      id: createHash("sha256").update(`ops-recordatorio:${id}`).digest("hex").slice(0, 40),
-      title: titulo,
-      description: nota,
-      start,
-      end: new Date(start.getTime() + 30 * 60_000),
-      kind: "recordatorio",
-    });
-  } catch (err) {
-    // 409: ya existe con ese id (reintento).
-    if ((err as { code?: number }).code !== 409) throw err;
-  }
+  const creado = await crearRecordatorio(organizationId, {
+    clave: `ops-recordatorio:${id}`,
+    titulo,
+    fecha,
+    nota,
+  });
+  if (!creado) return apiError(422, "fecha_invalida", "La fecha no es válida");
   return Response.json({ ok: true });
 }
