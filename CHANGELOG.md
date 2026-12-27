@@ -5,6 +5,11 @@ sigue el SemVer del [README](README.md#versiones): una menor trae funciones
 nuevas y actualizar es redesplegar. Desde 1.4.0, cada tag `vX.Y.Z` publica la
 imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 
+## Fork ROCA — 2026-12-27 (pagos y recordatorios desde el WhatsApp del dueño)
+
+- `POST /api/bot/pagos` pasa a ROCA OPS el pago que dicta el dueño.
+- `POST /api/bot/recordatorios` anota un recordatorio o actividad en el Agendamiento.
+
 ## Fork ROCA — 2026-12-27 (recordatorios desde ROCA OPS)
 
 - `POST /api/external/recordatorios` (llave `OPS_API_KEY`): OPS deja en el Agendamiento el

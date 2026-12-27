@@ -178,6 +178,86 @@
         }
       }
     },
+    "/api/bot/pagos": {
+      "post": {
+        "summary": "Pago dictado por el dueño (extensión del fork ROCA)",
+        "description": "Fork ROCA. Lo pasa a ROCA OPS, que marca el reporte de visita sin saldar de ese cliente. Si no hay uno o hay varios, no registra nada.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "nombre"
+                ],
+                "properties": {
+                  "nombre": {
+                    "type": "string"
+                  },
+                  "pendiente": {
+                    "type": "boolean"
+                  },
+                  "monto": {
+                    "type": "number"
+                  },
+                  "promesa": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ok, cliente, estado, cobrado, saldo} o {ok: false, motivo}"
+          }
+        }
+      }
+    },
+    "/api/bot/recordatorios": {
+      "post": {
+        "summary": "Recordatorio o actividad dictado por el dueño (extensión del fork ROCA)",
+        "description": "Fork ROCA. Evento en el Agendamiento que no ocupa horario ni le escribe a nadie. La misma key no duplica.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "titulo",
+                  "fecha"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "titulo": {
+                    "type": "string"
+                  },
+                  "fecha": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "hora": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ok: true}"
+          }
+        }
+      }
+    },
     "/api/bot/servicios/estado": {
       "post": {
         "summary": "Estado de un servicio que reportó el técnico (extensión del fork ROCA)",
