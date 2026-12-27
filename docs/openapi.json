@@ -230,6 +230,38 @@
         }
       }
     },
+    "/api/bot/contacts/messages": {
+      "get": {
+        "summary": "Últimos mensajes de un chat (extensión del fork ROCA)",
+        "description": "Fork ROCA. Para que el dueño le pregunte a Nea qué se habló con un cliente. Máximo 60, en orden cronológico.",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{mensajes: [{fecha, de, texto}]}"
+          },
+          "404": {
+            "description": "Chat no encontrado"
+          }
+        }
+      }
+    },
     "/api/bot/messages/dueno": {
       "post": {
         "summary": "Mensaje que dicta el dueño (extensión del fork ROCA)",

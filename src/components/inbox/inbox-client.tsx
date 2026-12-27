@@ -564,6 +564,19 @@ export function InboxClient({
                           : "text-text-3"
                     )}
                   >
+                    {/* Fork ROCA — el teléfono siempre a la vista (en el
+                        celular no hay panel del contacto al lado) y marcable. */}
+                    {selected.contact.phone && (
+                      <a
+                        href={`tel:${formatPhone(selected.contact.phone)}`}
+                        className="underline-offset-2 hover:underline"
+                      >
+                        {formatPhone(selected.contact.phone)}
+                      </a>
+                    )}
+                    {selected.contact.phone &&
+                      (selected.windowOpen || selected.humanWindow?.open) &&
+                      " · "}
                     {selected.windowOpen
                       ? "ventana abierta"
                       : selected.humanWindow?.open
@@ -571,11 +584,9 @@ export function InboxClient({
                           // contesta una persona. No se llama «atención
                           // humana»: eso ya es el traspaso, con la IA en pausa.
                           "ventana humana"
-                        : selected.contact.phone
-                        ? formatPhone(selected.contact.phone)
                         : // Instagram no tiene teléfono: decir "Sin teléfono"
                           // sería contestar una pregunta que nadie hizo.
-                          CHANNEL_LABEL[selected.channel]}
+                          !selected.contact.phone && CHANNEL_LABEL[selected.channel]}
                   </p>
                 </div>
               </div>
